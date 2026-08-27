@@ -1,0 +1,11 @@
+# dati del container: configurazione condivisa e immagini caricate
+data/
+
+# strumenti locali, non fanno parte del progetto
+.claude/
+node_modules/
+*.log
+
+# Windows
+Thumbs.db
+desktop.ini

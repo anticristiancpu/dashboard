@@ -1,0 +1,20 @@
+services:
+  dashboard:
+    build: .
+    # in alternativa alla build: image: dashboard:latest
+    container_name: dashboard
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      # configurazione condivisa fra i dispositivi + immagini caricate
+      - dashboard-data:/data
+      # Per modificare la dashboard senza ricostruire l'immagine, scommenta
+      # queste due righe: i file vengono letti direttamente dalla cartella.
+      # - ./index.html:/app/public/index.html:ro
+      # - ./assets:/app/public/assets:ro
+    environment:
+      - TZ=Europe/Rome
+
+volumes:
+  dashboard-data:

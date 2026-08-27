@@ -1,0 +1,244 @@
+# Dashboard (stile UmbrelOS)
+
+Pagina di avvio per le app del tuo server: griglia di icone, cartelle in stile macOS,
+dock personalizzabile, sfondo a piacere. Nessun backend, nessuna dipendenza da installare:
+tutta la configurazione vive nel browser (`localStorage` + `IndexedDB`).
+
+## Avvio
+
+**Doppio clic su `Dashboard.vbs`** e non compare nessuna finestra: parte un piccolo server
+locale e appare un'**icona nella barra delle applicazioni**, vicino all'orologio. Finche'
+l'icona c'e', la dashboard e' attiva su `http://localhost:8787`.
+
+Clic destro sull'icona:
+
+| Voce | Cosa fa |
+|---|---|
+| *Attiva su localhost:8787* | Indicatore di stato (non cliccabile) |
+| **Apri la dashboard** | Apre il browser (anche con doppio clic sull'icona) |
+| Apri la cartella | Apre questa cartella in Esplora risorse |
+| **Avvia con Windows** | Interruttore per l'avvio automatico all'accensione del PC |
+| Chiudi la dashboard | Ferma il server e toglie l'icona |
+
+L'avvio automatico scrive una sola voce `Dashboard` in
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (nessun servizio, nessun task
+pianificato); togliendo la spunta la voce viene rimossa. All'avvio con Windows il browser
+non viene aperto: la dashboard resta pronta nella barra delle applicazioni.
+
+Il server e' scritto in PowerShell e non richiede installazioni (niente Python o Node).
+Per vedere i log, ad esempio se qualcosa non parte:
+
+```
+powershell -ExecutionPolicy Bypass -File dashboard-server.ps1 -NoTray
+```
+
+In alternativa puoi sempre servire la cartella come preferisci (Nginx, Caddy, un container,
+un'app di Umbrel...). Aprire `index.html` con un doppio clic (`file://`) funziona, ma Chrome
+disabilita IndexedDB su `file://`: lo sfondo e le icone caricate da file non verrebbero
+conservati tra una sessione e l'altra. Meglio servirla via `http://`.
+
+## Come si usa
+
+| Azione | Come |
+|---|---|
+| Aggiungere un'app | Click destro sulla scrivania → "Aggiungi app..." |
+| Modificare / eliminare | Click destro su un'icona, oppure tieni premuto per entrare in modifica |
+| Creare una cartella | Trascina un'app sopra un'altra (come su iOS/macOS) |
+| Togliere un'app da una cartella | Aprila e trascina l'icona fuori dal riquadro |
+| Rinominare una cartella | Aprila e scrivi nel titolo |
+| Aggiungere alla dock | Trascina l'icona nella dock, o click destro → "Aggiungi alla dock" |
+| Riordinare la dock | Trascina gli elementi; trascinali fuori per rimuoverli |
+| Separatore nella dock | Click destro sulla dock → "Aggiungi separatore" (o dalle Impostazioni) |
+| Spostare/togliere un separatore | Si trascina come le icone; click destro → "Rimuovi separatore" |
+| Spaziatura tra le icone | Impostazioni → Dock → "Spaziatura tra le icone" |
+| Stile della dock | Impostazioni → Dock → Stile (Vetro / Scuro / Chiaro / Nessuno, poi regolabile a mano) |
+| Aprire le impostazioni | Pulsante a ingranaggio nella dock, o click destro sulla scrivania |
+| Cambiare sfondo | Impostazioni → Sfondo (12 preset o un'immagine dal computer) |
+| Cercare / lanciare | `Ctrl` + `K` (o `/`), frecce per scorrere, `Invio` per aprire, `Shift`+`Invio` per aprire in una nuova scheda |
+| Cambiare pagina | Frecce ←/→, rotella del mouse, puntini in basso |
+| Dimensione icone | Impostazioni → Griglia (la griglia si ridispone da sola) |
+| Backup | Impostazioni → Esporta / Importa (`.json`, include le immagini caricate) |
+
+Durante il trascinamento, portando il cursore sul bordo dello schermo si passa alla pagina
+successiva o precedente. L'**ingranaggio** in fondo alla dock, dopo un separatore fisso, non si
+puo' spostare ne' rimuovere: le impostazioni restano sempre raggiungibili (anche dal click
+destro sulla scrivania).
+
+## Ricerca
+
+La barra sopra la dock e' un campo vero: ci si scrive dentro e i risultati compaiono subito
+sopra. `Ctrl` + `K` (o `/`) la mette a fuoco da qualsiasi punto, anche se e' stata nascosta
+dalle impostazioni; `Esc` svuota il campo e poi la chiude.
+
+- **Ricerca approssimativa**: `upkm` trova *Uptime Kuma*, `imm` evidenzia **Imm**ich. Le
+  corrispondenze esatte e a inizio parola vengono prima, e le app aperte piu' spesso salgono
+  in classifica.
+- Cerca anche **negli indirizzi** (`8096` trova Jellyfin) e **dentro le cartelle**, indicando
+  in quale cartella si trova ogni risultato.
+- A campo vuoto mostra le app **aperte di recente**.
+- Se scrivi un indirizzo (`192.168.1.50:3000`, `esempio.it`) propone di aprirlo direttamente.
+- Se nessuna app corrisponde, propone la ricerca sul web. Il motore si sceglie in
+  Impostazioni → Generale (DuckDuckGo, Google, Bing, Brave) e si puo' disattivare del tutto.
+
+## Griglia adattiva
+
+Colonne, righe e spaziature non sono valori fissi: derivano dalla **dimensione delle icone**
+e dallo spazio realmente disponibile nella finestra. Alzando la dimensione delle icone la
+griglia si dirada, il numero di app per pagina cala e quelle che non ci stanno piu'
+**scivolano nella pagina successiva** (i puntini in basso si aggiornano da soli); abbassandola
+succede il contrario e le pagine si riuniscono. Lo stesso vale ridimensionando la finestra.
+
+In Impostazioni -> Griglia il riepilogo mostra sempre la disposizione corrente
+(es. *"4 x 2 = 8 app per pagina (2 pagine)"*). Togliendo la spunta a **Adatta la griglia alla
+finestra** si sbloccano i due cursori per fissare a mano un massimo di colonne e righe: restano
+comunque un tetto, la griglia non esce mai dallo schermo. Su finestre molto piccole le icone
+vengono rimpicciolite in automatico rispetto al valore impostato.
+
+## Aspetto della dock
+
+Impostazioni → Dock, oltre a dimensione e spaziatura:
+
+- cinque **stili pronti**: **iPadOS** (quello predefinito, ricalcato sulla dock di iPad:
+  vetro chiaro molto traslucido, sfocatura ampia, angoli larghi e icone ravvicinate),
+  Vetro, Scuro, Chiaro, Nessuno;
+- lo **stile dei separatori**: linea sottile, barretta, punto oppure **trasparente**, che
+  lascia solo lo spazio senza disegnare nulla (come nella dock di iPadOS), con la larghezza
+  regolabile fino a 70px. Vale per tutti, ma ogni singolo separatore puo' fare eccezione dal
+  suo menu col tasto destro; riportandolo allo stile generale l'eccezione viene rimossa.
+  Quello trasparente resta afferrabile e riappare in trasparenza al passaggio del mouse;
+- **colore** e **trasparenza** dello sfondo, **sfocatura** di cio' che ci sta dietro,
+  **raggio degli angoli**, **arrotondamento delle icone** (da quadrate a tonde),
+  bordo luminoso, ombra e puntini sotto le icone.
+
+Toccando uno di questi comandi lo stile diventa "personalizzato": i valori restano quelli che
+hai scelto finche' non clicchi di nuovo su uno stile pronto.
+
+## Nel container (Docker / Proxmox)
+
+La dashboard puo' girare in un container, ed e' li' che guadagna la cosa che nel browser non
+puo' avere: la **configurazione condivisa fra i dispositivi**.
+
+```
+docker compose up -d --build
+```
+
+Poi apri `http://indirizzo-del-server:8787`. Il file `docker-compose.yml` monta un volume su
+`/data`, dove finiscono la configurazione e le immagini caricate: e' l'unica cosa da salvare.
+
+L'immagine e' `node:22-alpine` con dentro solo `server.js` e i file statici: nessuna
+dipendenza da installare, gira come utente non privilegiato e pesa una manciata di MB.
+Il container **non ha bisogno di uscire su internet**: le icone delle librerie le scarica il
+browser, non il server.
+
+### Su Proxmox
+
+Un **LXC non privilegiato** con Debian, 512 MB di RAM e 2 GB di disco e' abbondante. Dentro
+al container installi Docker e usi il compose qui sopra; oppure, se preferisci evitare Docker
+dentro LXC, ti bastano Node e il solo `server.js`:
+
+```
+PORT=8787 DATA_DIR=/var/lib/dashboard node server.js
+```
+
+Con un servizio systemd che lo tiene su, sono cinque righe di unit file.
+
+### Configurazione condivisa
+
+All'avvio la dashboard chiede al server se espone `/api`:
+
+- **se risponde**, configurazione e immagini vivono nel volume del container e sono le stesse
+  su ogni dispositivo che apre quell'indirizzo: cambi un'icona dal computer e la ritrovi
+  cambiata sul telefono. Nel browser resta comunque una copia locale, che fa da rete di
+  sicurezza se il server diventa irraggiungibile;
+- **se non risponde** (dashboard aperta da `file://`, o servita da nginx, o dal server
+  PowerShell su Windows), tutto funziona come prima, dentro al browser.
+
+Impostazioni -> Backup dice sempre in quale delle due modalita' ti trovi.
+
+L'API e' minima: `GET/POST /api/config` per la configurazione, `GET/PUT/DELETE /api/files/...`
+per le immagini, `GET /api/health` per il controllo di stato. A ogni salvataggio la versione
+precedente viene conservata in `config.bak.json`. Non c'e' gestione dei conflitti: se due
+browser modificano insieme, vince l'ultimo che salva. Per una dashboard personale e'
+sufficiente; se un domani servisse, il punto in cui intervenire e' `POST /api/config`.
+
+### Trasloco da Windows
+
+`localStorage` e' legato all'indirizzo, quindi la configurazione **non** segue da sola:
+
+1. sulla vecchia dashboard: Impostazioni -> **Esporta configurazione**;
+2. apri quella nel container (vedrai le app di esempio);
+3. Impostazioni -> **Importa configurazione** e scegli il `.json`.
+
+Da quel momento la configurazione e' sul server e il passaggio va fatto una volta sola.
+`Dashboard.vbs` e `dashboard-server.ps1` restano utili solo su Windows.
+
+## Icone
+
+Quattro modi per assegnare un'icona a un'app:
+
+1. **Libreria** — due collezioni unite in un'unica ricerca, ~4700 icone:
+   - [**selfh.st/icons**](https://selfh.st/icons/) (`selfhst/icons`) — 2880 icone con nome
+     esteso, categoria e tag; SVG quando disponibile, altrimenti PNG.
+   - [**homarr-labs/dashboard-icons**](https://github.com/homarr-labs/dashboard-icons) — 3151
+     icone con alias e categorie, SVG o PNG.
+
+   I chip sopra la griglia filtrano per sorgente (`Tutte` nasconde i doppioni di Homarr già
+   presenti su selfh.st) e il menu **Variante** sceglie la versione *chiara* o *scura*
+   dell'icona quando esiste — comoda per i loghi scuri sullo sfondo scuro. Selezionando
+   un'icona di selfh.st con il campo Nome vuoto, il nome viene compilato in automatico.
+
+   Gli indici (`index-consolidated.json` e `metadata.json`, entrambi da jsDelivr) sono
+   scaricati al primo avvio e tenuti in cache una settimana (~280 KB in `localStorage`);
+   senza connessione resta un elenco locale ridotto (~200 nomi).
+2. **Da file** — PNG/SVG/JPG/WEBP dal computer, ridimensionati a 256px e salvati in IndexedDB.
+3. **Da URL** — un'immagine qualsiasi, oppure il pulsante che prova a recuperare la favicon
+   del sito (per gli indirizzi pubblici, se `/favicon.ico` non risponde, prova il servizio
+   favicon di DuckDuckGo).
+4. **Lettera / emoji** — riquadro colorato con l'iniziale o un'emoji. È anche il ripiego
+   automatico quando un'icona non si carica.
+
+### Aspetto delle icone
+
+Impostazioni -> Icone:
+
+- **Forma**: squircle in stile Apple (predefinita, ottenuta con una maschera SVG e non con
+  un semplice raggio), angoli arrotondati, tonda o quadrata.
+- **Sfondo per i loghi trasparenti**: puo' essere *automatico* (predefinito), *sempre chiaro*,
+  *sempre scuro*, un **colore scelto a mano** da una tavolozza che si apre in un menu
+  (24 tinte fra neutri, pastelli e colori pieni, piu' un selettore libero per qualsiasi altro
+  colore), oppure *nessuno*. Quasi tutte le icone delle librerie sono loghi su fondo
+  trasparente e dentro un riquadro resterebbero "vuote". Con lo sfondo **automatico** ogni
+  icona viene analizzata una volta sola su una canvas: se ha i bordi trasparenti si estrae il
+  colore dominante del marchio e da quello si costruisce il riquadro colorato dietro al logo,
+  come nelle icone di iOS e di UmbrelOS. I loghi scuri ricevono un piatto chiaro e viceversa,
+  cosi' il contrasto e' sempre garantito; i loghi bianchi o neri, che non hanno un colore da
+  cui attingere, ricevono bianco o quasi-nero pieni. Le immagini gia' opache (foto, icone
+  quadrate) restano a tutto riquadro.
+- **Dimensione del logo sullo sfondo**: quanto spazio occupa il logo dentro il riquadro.
+
+Nella scheda di ogni app si possono impostare **sia lo sfondo sia la dimensione del logo**
+solo per quella icona, sovrascrivendo i valori generali: il cursore parte dal valore generale
+e accanto compare un pulsante per tornarci. L'analisi dei colori viene messa in cache, quindi si paga una volta
+sola per icona.
+
+> Se il server non ha accesso a internet, le icone delle librerie (e il font Inter) non si
+> caricano: usa il caricamento da file e il ripiego con la lettera. Entrambe le collezioni
+> si possono anche auto-ospitare — in quel caso basta cambiare `ICON_CDN` e `SELFHST_CDN`
+> in `assets/icons.js`.
+
+## File
+
+```
+index.html            struttura della pagina
+assets/style.css      tema, layout, animazioni
+assets/app.js         stato, rendering, drag & drop, impostazioni
+assets/icons.js       sorgenti delle librerie di icone, sfondi predefiniti, app di esempio
+Dashboard.vbs         Windows: avvio senza finestre (doppio clic qui)
+dashboard-server.ps1  Windows: server locale + icona nella barra delle applicazioni
+server.js             container: file statici + configurazione condivisa
+Dockerfile            immagine (node:22-alpine, senza dipendenze)
+docker-compose.yml    avvio con volume su /data
+```
+
+Le app di esempio del primo avvio si modificano in `assets/icons.js` (`DEMO_APPS`, `DEMO_DOCK`);
+gli sfondi predefiniti sono gradienti CSS in `WALLPAPERS`, aggiungerne altri è una riga.

@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#127968;</text></svg>">
+</head>
+<body>
+
+<div id="wallpaper"></div>
+<div id="wall-tint"></div>
+
+<main id="desktop">
+  <header id="hero">
+    <div id="hero-logo">
+      <svg viewBox="0 0 120 60" aria-hidden="true"><path d="M60 6C33.5 6 12 27.5 12 54h22c0-14.4 11.6-26 26-26s26 11.6 26 26h22C108 27.5 86.5 6 60 6z"/></svg>
+    </div>
+    <h1 id="greeting"></h1>
+    <div id="clock"><span id="clock-time"></span><span id="clock-date"></span></div>
+  </header>
+
+  <section id="stage">
+    <button class="pager" id="page-prev" aria-label="Pagina precedente">&#8249;</button>
+    <div id="pages"></div>
+    <button class="pager" id="page-next" aria-label="Pagina successiva">&#8250;</button>
+  </section>
+
+  <div id="dots"></div>
+
+  <div id="search">
+    <div id="search-results" class="hidden"></div>
+    <div id="search-box">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.25 4.25 1.41-1.41-4.25-4.25A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg>
+      <input id="search-input" placeholder="Cerca app, cartelle, siti..." autocomplete="off" spellcheck="false" aria-label="Cerca">
+      <kbd id="search-kbd">Ctrl K</kbd>
+      <button id="search-clear" class="hidden" aria-label="Cancella">&#10005;</button>
+    </div>
+  </div>
+</main>
+
+<footer id="dock-wrap">
+  <div id="dock"></div>
+</footer>
+
+<div id="edit-bar" class="hidden">
+  <span>Modalit&agrave; modifica &mdash; trascina per riordinare, trascina un'app su un'altra per creare una cartella</span>
+  <button class="pill" id="edit-done">Fine</button>
+</div>
+
+<!-- ============ Folder overlay ============ -->
+<div id="folder-overlay" class="overlay hidden">
+  <div class="folder-panel">
+    <input id="folder-name" class="folder-title" spellcheck="false">
+    <div class="folder-grid" id="folder-grid"></div>
+    <div class="folder-hint">Trascina un'app fuori dal riquadro per toglierla dalla cartella</div>
+  </div>
+</div>
+
+<!-- ============ Context menu ============ -->
+<div id="ctx" class="ctx hidden"></div>
+
+<!-- ============ App editor modal ============ -->
+<div id="modal" class="overlay hidden">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="modal-title">Nuova app</h2>
+      <button class="icon-btn" data-close-modal aria-label="Chiudi">&#10005;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="preview-row">
+        <div class="tile-preview"><div class="app-icon" id="pv-icon"></div></div>
+        <div class="preview-fields">
+          <label class="field">
+            <span>Nome</span>
+            <input id="f-name" placeholder="Es. Jellyfin" spellcheck="false">
+          </label>
+          <label class="field">
+            <span>Indirizzo (URL)</span>
+            <input id="f-url" placeholder="http://192.168.1.10:8096" spellcheck="false">
+          </label>
+        </div>
+      </div>
+
+      <div class="row-opts">
+        <label class="check"><input type="checkbox" id="f-newtab" checked><span>Apri in una nuova scheda</span></label>
+        <label class="check"><input type="checkbox" id="f-dock"><span>Mostra anche nella dock</span></label>
+      </div>
+
+      <div class="icon-opts">
+        <div class="field">
+          <span>Sfondo di questa icona</span>
+          <div class="plate-row">
+            <select id="f-plate">
+              <option value="">Come nelle impostazioni</option>
+              <option value="auto">Automatico (dal colore del logo)</option>
+              <option value="light">Chiaro</option>
+              <option value="dark">Scuro</option>
+              <option value="custom">Colore scelto da me...</option>
+              <option value="none">Nessuno (immagine a tutto riquadro)</option>
+            </select>
+            <button type="button" id="f-plate-swatch" class="swatch-btn hidden" title="Scegli il colore"></button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Dimensione del logo nel riquadro
+            <b id="v-fill">66%</b>
+            <button type="button" class="link" id="f-fill-reset">generale</button></span>
+          <input type="range" id="f-fill" min="40" max="100" step="1">
+          <span class="hint hidden" id="f-fill-note">Questa icona riempie gia' tutto il
+            riquadro: il cursore agisce solo sui loghi con sfondo.</span>
+        </div>
+      </div>
+
+      <div class="tabs" id="icon-tabs">
+        <button class="tab active" data-tab="lib">Libreria icone</button>
+        <button class="tab" data-tab="file">Da file</button>
+        <button class="tab" data-tab="url">Da URL</button>
+        <button class="tab" data-tab="text">Lettera / Emoji</button>
+      </div>
+
+      <div class="tab-pane active" data-pane="lib">
+        <div class="lib-search">
+          <input id="lib-q" placeholder="Cerca un'icona: plex, jellyfin, home assistant..." spellcheck="false">
+          <span id="lib-count"></span>
+        </div>
+        <div class="lib-chips">
+          <button class="chip active" data-src="all">Tutte</button>
+          <button class="chip" data-src="selfhst">selfh.st</button>
+          <button class="chip" data-src="homarr">Homarr</button>
+          <span class="grow"></span>
+          <label class="variant">Variante
+            <select id="lib-variant">
+              <option value="">standard</option>
+              <option value="light">chiara</option>
+              <option value="dark">scura</option>
+            </select>
+          </label>
+        </div>
+        <div id="lib-grid" class="lib-grid"></div>
+      </div>
+
+      <div class="tab-pane" data-pane="file">
+        <div class="dropzone" id="icon-drop">
+          <input type="file" id="f-iconfile" accept="image/*" hidden>
+          <strong>Trascina qui un'immagine</strong>
+          <span>oppure <button class="link" id="icon-browse">sfoglia dal computer</button> &mdash; PNG, SVG, JPG, WEBP</span>
+        </div>
+      </div>
+
+      <div class="tab-pane" data-pane="url">
+        <label class="field">
+          <span>URL dell'immagine</span>
+          <input id="f-iconurl" placeholder="https://.../icona.png" spellcheck="false">
+        </label>
+        <button class="btn ghost" id="btn-favicon">Prova a recuperare la favicon dal sito</button>
+      </div>
+
+      <div class="tab-pane" data-pane="text">
+        <div class="text-icon-row">
+          <label class="field grow">
+            <span>Testo o emoji</span>
+            <input id="f-icontext" maxlength="4" placeholder="J" spellcheck="false">
+          </label>
+          <label class="field">
+            <span>Colore</span>
+            <input type="color" id="f-iconcolor" value="#6366f1">
+          </label>
+        </div>
+        <div class="swatches" id="swatches"></div>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn danger ghost hidden" id="btn-delete">Elimina</button>
+      <div class="spacer"></div>
+      <button class="btn ghost" data-close-modal>Annulla</button>
+      <button class="btn primary" id="btn-save">Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ Settings drawer ============ -->
+<div id="settings" class="drawer hidden">
+  <div class="drawer-scrim" data-close-settings></div>
+  <aside class="drawer-panel">
+    <div class="drawer-head">
+      <h2>Impostazioni</h2>
+      <button class="icon-btn" data-close-settings aria-label="Chiudi">&#10005;</button>
+    </div>
+    <div class="drawer-body">
+
+      <section class="group">
+        <h3>Generale</h3>
+        <label class="field"><span>Il tuo nome</span><input id="s-name" placeholder="Chad" spellcheck="false"></label>
+        <label class="check"><input type="checkbox" id="s-greeting"><span>Mostra il saluto</span></label>
+        <label class="check"><input type="checkbox" id="s-logo"><span>Mostra il logo</span></label>
+        <label class="check"><input type="checkbox" id="s-clock"><span>Mostra orologio e data</span></label>
+        <label class="check"><input type="checkbox" id="s-labels"><span>Mostra i nomi sotto le icone</span></label>
+        <label class="check"><input type="checkbox" id="s-searchbar"><span>Mostra la barra di ricerca</span></label>
+        <label class="field"><span>Ricerca sul web (quando nessuna app corrisponde)</span>
+          <select id="s-engine">
+            <option value="">Disattivata</option>
+            <option value="https://duckduckgo.com/?q=">DuckDuckGo</option>
+            <option value="https://www.google.com/search?q=">Google</option>
+            <option value="https://www.bing.com/search?q=">Bing</option>
+            <option value="https://search.brave.com/search?q=">Brave</option>
+          </select></label>
+      </section>
+
+      <section class="group">
+        <h3>Sfondo</h3>
+        <div class="wall-presets" id="wall-presets"></div>
+        <div class="wall-actions">
+          <input type="file" id="s-wallfile" accept="image/*" hidden>
+          <button class="btn ghost" id="s-wallbrowse">Carica dal computer...</button>
+          <button class="btn ghost" id="s-wallclear">Rimuovi immagine</button>
+        </div>
+        <label class="field"><span>Sfocatura sfondo <b id="v-blur">0px</b></span>
+          <input type="range" id="s-blur" min="0" max="40" step="1"></label>
+        <label class="field"><span>Scurimento <b id="v-dim">0%</b></span>
+          <input type="range" id="s-dim" min="0" max="85" step="1"></label>
+      </section>
+
+      <section class="group">
+        <h3>Griglia</h3>
+        <label class="field"><span>Dimensione icone <b id="v-size">86px</b></span>
+          <input type="range" id="s-size" min="48" max="150" step="2"></label>
+        <label class="check"><input type="checkbox" id="s-autogrid"><span>Adatta la griglia alla finestra</span></label>
+        <div class="hint" id="grid-info"></div>
+        <div id="grid-manual">
+          <label class="field"><span>Colonne per pagina <b id="v-cols">7</b></span>
+            <input type="range" id="s-cols" min="2" max="14" step="1"></label>
+          <label class="field"><span>Righe per pagina <b id="v-rows">2</b></span>
+            <input type="range" id="s-rows" min="1" max="8" step="1"></label>
+        </div>
+      </section>
+
+      <section class="group">
+        <h3>Icone</h3>
+        <label class="field"><span>Forma</span>
+          <select id="s-shape">
+            <option value="squircle">Squircle (stile Apple)</option>
+            <option value="rounded">Angoli arrotondati</option>
+            <option value="circle">Tonda</option>
+            <option value="square">Quadrata</option>
+          </select></label>
+        <div class="field">
+          <span>Sfondo per i loghi trasparenti</span>
+          <div class="plate-row">
+            <select id="s-plate">
+              <option value="auto">Automatico (dal colore del logo)</option>
+              <option value="light">Sempre chiaro</option>
+              <option value="dark">Sempre scuro</option>
+              <option value="custom">Colore scelto da me...</option>
+              <option value="none">Nessuno</option>
+            </select>
+            <button type="button" id="s-plate-swatch" class="swatch-btn hidden" title="Scegli il colore"></button>
+          </div>
+        </div>
+        <label class="field"><span>Dimensione del logo sullo sfondo <b id="v-logofill">66%</b></span>
+          <input type="range" id="s-logofill" min="45" max="92" step="1"></label>
+        <div class="hint">Le icone delle librerie sono spesso loghi su fondo trasparente.
+          Con lo sfondo automatico il colore dominante del logo diventa un riquadro colorato
+          dietro di esso, come nelle icone di iOS e di UmbrelOS.</div>
+      </section>
+
+      <section class="group">
+        <h3>Dock</h3>
+        <label class="check"><input type="checkbox" id="s-dockshow"><span>Mostra la dock</span></label>
+        <label class="check"><input type="checkbox" id="s-docklabels"><span>Mostra il nome al passaggio del mouse</span></label>
+        <label class="check"><input type="checkbox" id="s-dockmagnify"><span>Effetto ingrandimento in stile macOS</span></label>
+        <label class="field"><span>Dimensione dock <b id="v-docksize">54px</b></span>
+          <input type="range" id="s-docksize" min="36" max="86" step="2"></label>
+        <label class="field"><span>Spaziatura tra le icone <b id="v-dockgap">10px</b></span>
+          <input type="range" id="s-dockgap" min="0" max="40" step="1"></label>
+
+        <div class="sub">Stile</div>
+        <div class="style-presets" id="dock-presets"></div>
+        <div class="two-col">
+          <label class="field"><span>Colore</span><input type="color" id="s-dockcolor"></label>
+          <label class="field grow"><span>Trasparenza <b id="v-dockopacity">13%</b></span>
+            <input type="range" id="s-dockopacity" min="0" max="100" step="1"></label>
+        </div>
+        <label class="field"><span>Sfocatura dietro la dock <b id="v-dockblur">28px</b></span>
+          <input type="range" id="s-dockblur" min="0" max="40" step="1"></label>
+        <label class="field"><span>Raggio degli angoli <b id="v-dockradius">26px</b></span>
+          <input type="range" id="s-dockradius" min="0" max="40" step="1"></label>
+        <label class="field"><span>Arrotondamento icone <b id="v-dockicon">24%</b></span>
+          <input type="range" id="s-dockicon" min="0" max="50" step="1"></label>
+        <label class="check"><input type="checkbox" id="s-dockborder"><span>Bordo luminoso</span></label>
+        <label class="check"><input type="checkbox" id="s-dockshadow"><span>Ombra</span></label>
+        <label class="check"><input type="checkbox" id="s-dockdots"><span>Puntini sotto le icone</span></label>
+        <div class="sub">Separatori</div>
+        <label class="field"><span>Stile</span>
+          <select id="s-divstyle">
+            <option value="line">Linea sottile</option>
+            <option value="bar">Barretta</option>
+            <option value="dot">Punto</option>
+            <option value="space">Trasparente (solo spazio)</option>
+          </select></label>
+        <label class="field"><span>Spazio occupato <b id="v-divw">11px</b></span>
+          <input type="range" id="s-divw" min="4" max="70" step="1"></label>
+        <div class="hint">Lo stile si puo' cambiare anche per un singolo separatore, con il
+          tasto destro su di esso. Quello trasparente resta afferrabile: passandoci sopra
+          il mouse riappare in trasparenza.</div>
+
+        <div class="sub">Elementi</div>
+        <button class="btn ghost" id="s-dockadd">Aggiungi elemento alla dock...</button>
+        <button class="btn ghost" id="s-dockdiv">Aggiungi separatore</button>
+        <div class="hint">Trascina le icone (e i separatori) dentro o fuori dalla dock per riorganizzarla.
+          Click destro su un elemento o sullo sfondo della dock per altre opzioni.
+          I pulsanti Aggiungi e Impostazioni restano sempre in fondo alla dock.</div>
+      </section>
+
+      <section class="group">
+        <h3>Backup</h3>
+        <div class="hint" id="s-where"></div>
+        <button class="btn ghost" id="s-export">Esporta configurazione (.json)</button>
+        <input type="file" id="s-importfile" accept="application/json" hidden>
+        <button class="btn ghost" id="s-import">Importa configurazione...</button>
+        <button class="btn ghost" id="s-demo">Ricarica le app di esempio</button>
+        <button class="btn danger ghost" id="s-reset">Azzera tutto</button>
+      </section>
+
+      <div class="about">Dashboard locale in stile UmbrelOS &middot; i dati restano nel tuo browser</div>
+    </div>
+  </aside>
+</div>
+
+<div id="toast"></div>
+
+<script src="assets/icons.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

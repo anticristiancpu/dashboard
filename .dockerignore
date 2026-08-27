@@ -1,0 +1,11 @@
+# roba che nell'immagine non serve
+.claude/
+data/
+node_modules/
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore
+# specifici di Windows
+Dashboard.vbs
+dashboard-server.ps1
