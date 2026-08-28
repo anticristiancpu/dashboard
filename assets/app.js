@@ -530,7 +530,7 @@ function activate(item){
   if(e){ e.item.used = (e.item.used || 0) + 1; e.item.last = Date.now(); save(); }
   const url = normalizeUrl(item.url);
   if(item.newTab === false) location.href = url;
-  else window.open(url, '_blank', 'noopener');
+  else window.open(url, '_blank', 'noopener,noreferrer');
 }
 function normalizeUrl(u){
   u = String(u).trim();
@@ -993,7 +993,7 @@ function openCtx(ev, item, ctx){
     }else{
       if(item.type === 'folder') rows.push(['Apri cartella', () => openFolder(item)]);
       else rows.push(['Apri', () => activate(item)]);
-      if(item.type !== 'folder' && !item.action) rows.push(['Apri in una nuova scheda', () => window.open(normalizeUrl(item.url), '_blank', 'noopener')]);
+      if(item.type !== 'folder' && !item.action) rows.push(['Apri in una nuova scheda', () => window.open(normalizeUrl(item.url), '_blank', 'noopener,noreferrer')]);
       rows.push(['sep']);
       rows.push([item.type === 'folder' ? 'Rinomina cartella' : 'Modifica...', () => item.type === 'folder' ? openFolder(item) : openEditor(item)]);
       if(item.type !== 'folder'){
@@ -1903,9 +1903,9 @@ function openResult(i, forceNewTab){
   const r = resList[i];
   if(!r) return;
   if(r.action === 'web'){
-    window.open(state.ui.engine + encodeURIComponent(r.q), '_blank', 'noopener');
+    window.open(state.ui.engine + encodeURIComponent(r.q), '_blank', 'noopener,noreferrer');
   }else if(r.action === 'url'){
-    window.open(normalizeUrl(r.q), '_blank', 'noopener');
+    window.open(normalizeUrl(r.q), '_blank', 'noopener,noreferrer');
   }else if(r.item.type === 'folder'){
     closeSearch(true); openFolder(r.item); return;
   }else{
