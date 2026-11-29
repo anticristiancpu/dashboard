@@ -44,8 +44,14 @@ function mergeSecrets(nuova, vecchia){
   if(!nuova || !Array.isArray(nuova.widgets)) return nuova;
   const prima = new Map(((vecchia && vecchia.widgets) || []).map(w => [w && w.id, w]));
   for(const w of nuova.widgets){
-    if(!w || !w.secret) continue;
+    if(!w) continue;
     const old = (prima.get(w.id) || {}).secret || {};
+    // chiavi che il browser non conosce ancora (es. l'accesso Google appena salvato
+    // dal server): non le perdo. Per cancellarne una il browser manda ''.
+    for(const k of Object.keys(old)){
+      if(old[k] && old[k] !== KEEP && (!w.secret || !(k in w.secret))){ w.secret = w.secret || {}; w.secret[k] = old[k]; }
+    }
+    if(!w.secret) continue;
     for(const k of Object.keys(w.secret)){
       if(w.secret[k] === KEEP){
         if(old[k] && old[k] !== KEEP) w.secret[k] = old[k];
@@ -867,6 +873,7 @@ function imapOpen(o){
           continue;
         }
         if(!wait) continue;
+        if(line.text.startsWith('+')){ sock.write('\r\n'); continue; }
         if(line.text.startsWith(wait.tag + ' ')){
           const w = wait; wait = null;
           const st = line.text.slice(w.tag.length + 1);
@@ -1003,18 +1010,26 @@ H.mail = async w => {
   const o = w.opts || {};
   const pre = MAIL_PRESET[o.provider] || {};
   const host = String(o.host || pre.host || '').trim().replace(/^imaps?:\/\//i, '').replace(/\/.*$/, '');
-  const user = String(o.username || '').trim();
+  const user = String(o.username || (w.secret && w.secret.grefresh && w.secret.gemail) || '').trim();
   const pass = sec(w, 'password');
   if(!host) throw new Error('scegli il provider o scrivi il server IMAP');
-  if(!user || !pass) throw new Error('mancano utente e password della casella');
+  const google = !!(w.secret && w.secret.grefresh);         // collegata con "Accedi con Google"
+  if(!user || (!pass && !google)) throw new Error(/gmail/i.test(host) || o.provider === 'gmail'
+    ? 'casella non collegata: apri le impostazioni e premi "Accedi con Google" (oppure usa una password per le app)'
+    : 'mancano utente e password della casella');
+  const token = google ? await googleAccessToken(w) : null;
   const [h, p] = host.split(/:(?=\d+$)/);
   const security = o.security || 'ssl';
   const port = +o.port || +p || (security === 'ssl' ? 993 : 143);
   const conn = await imapOpen({ host: h, port, security, insecure: !!o.insecure, timeout: 15000 });
   try{
     if(security === 'starttls'){ await conn.cmd('STARTTLS'); await conn.upgrade(); }
-    try{ await conn.cmd('LOGIN ' + imapQ(user) + ' ' + imapQ(pass)); }
+    try{
+      if(token) await conn.cmd('AUTHENTICATE XOAUTH2 ' + Buffer.from('user=' + user + '\x01auth=Bearer ' + token + '\x01\x01').toString('base64'));
+      else await conn.cmd('LOGIN ' + imapQ(user) + ' ' + imapQ(pass));
+    }
     catch(e){
+      if(token){ googleTokens.delete(w.secret.grefresh); throw new Error('Gmail ha rifiutato l\'accesso con Google (' + e.message.slice(0, 80) + '): premi di nuovo "Accedi con Google" nelle impostazioni della casella.'); }
       const gm = /gmail|google/i.test(h), ms = /outlook|office365|hotmail/i.test(h);
       throw new Error('accesso rifiutato (' + e.message.slice(0, 80) + '). ' +
         (gm ? 'Con Gmail serve una "password per le app" (account Google → Sicurezza → Verifica in due passaggi → Password per le app) e IMAP attivo.'
@@ -1164,6 +1179,7 @@ function system(dataDir){
 const cache = new Map();                 // risultati recenti per widget, per non martellare i servizi
 
 async function handle(rotta, cfg, dataDir, full){
+  googleCfg = () => cfg;
   if(rotta === '/api/status') return status(cfg);
   if(rotta === '/api/system') return system(dataDir);
   const m = rotta.match(/^\/api\/widget\/([A-Za-z0-9_-]{1,40})$/);
@@ -1183,4 +1199,133 @@ async function handle(rotta, cfg, dataDir, full){
   return out;
 }
 
-module.exports = { handle, scrubSecrets, mergeSecrets, parseIcs, parseFeed, KEEP };
+
+/* ============================================================
+   Accedi con Google (OAuth 2.0) per Gmail
+   La dashboard non ha un'app Google "sua": l'utente crea un client OAuth
+   nel proprio progetto Google Cloud e ne scrive Client ID e secret nella
+   casella. Il login restituisce un "refresh token" che resta sul server
+   (widget.secret.grefresh) e serve a chiedere a Google, ogni ora, un
+   token d'accesso per IMAP (XOAUTH2). La password di Google non passa mai
+   dalla dashboard.
+   ============================================================ */
+const G_AUTH  = process.env.GOOGLE_AUTH_URL  || 'https://accounts.google.com/o/oauth2/v2/auth';
+const G_TOKEN = process.env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token';
+const G_SCOPE = 'openid email https://mail.google.com/';
+const googleStates = new Map();            // state -> { wid, redirect, t }
+const googleTokens = new Map();            // refresh token -> { token, exp }
+let googleCfg = () => null;                // la configurazione corrente (la imposta chi chiama)
+
+/* client ID e secret: quelli della casella, altrimenti di un'altra casella con lo stesso client */
+function googleClient(cfg, w){
+  const id = String((w.opts && w.opts.gclient) || '').trim();
+  if(!id) return null;
+  let secret = w.secret && w.secret.gsecret;
+  if(!secret || secret === KEEP){
+    const altra = ((cfg && cfg.widgets) || []).find(x => x && x.opts && String(x.opts.gclient || '').trim() === id && x.secret && x.secret.gsecret && x.secret.gsecret !== KEEP);
+    secret = altra && altra.secret.gsecret;
+  }
+  return secret ? { id, secret } : null;
+}
+const formPost = (u, params) => request(u, { method: 'POST', timeout: 12000,
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+  body: new URLSearchParams(params).toString() });
+const asJson = r => { try{ return JSON.parse(r.text); }catch(e){ return {}; } };
+
+async function googleAccessToken(w){
+  const rt = w.secret.grefresh;
+  const c = googleTokens.get(rt);
+  if(c && c.exp > Date.now() + 60e3) return c.token;
+  const cl = googleClient(googleCfg(), w);
+  if(!cl) throw new Error('mancano Client ID e Client secret di Google nelle impostazioni della casella');
+  const r = await formPost(G_TOKEN, { client_id: cl.id, client_secret: cl.secret, refresh_token: rt, grant_type: 'refresh_token' });
+  const j = asJson(r);
+  if(r.status !== 200 || !j.access_token){
+    if(j.error === 'invalid_grant') throw new Error('l\'accesso a Google e\' scaduto o e\' stato revocato: premi di nuovo "Accedi con Google". Se succede ogni settimana, nel progetto Google Cloud pubblica l\'app ("In produzione"): in modalita\' di prova Google fa scadere l\'accesso dopo 7 giorni.');
+    throw new Error('Google non rinnova l\'accesso (' + (j.error_description || j.error || r.status) + ')');
+  }
+  googleTokens.set(rt, { token: j.access_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 });
+  return j.access_token;
+}
+
+/* scambio del codice di Google con i token; salva il refresh token nella casella */
+async function googleExchange(cfg, st, code, save){
+  const w = ((cfg && cfg.widgets) || []).find(x => x && x.id === st.wid);
+  if(!w) throw new Error('casella non trovata: salvala e riprova');
+  const cl = googleClient(cfg, w);
+  if(!cl) throw new Error('mancano Client ID e Client secret di Google');
+  const r = await formPost(G_TOKEN, { code, client_id: cl.id, client_secret: cl.secret, redirect_uri: st.redirect, grant_type: 'authorization_code' });
+  const j = asJson(r);
+  if(r.status !== 200 || !j.access_token) throw new Error('Google non ha accettato il codice (' + (j.error_description || j.error || r.status) + ')');
+  if(!j.refresh_token) throw new Error('Google non ha dato un accesso permanente: in myaccount.google.com/permissions rimuovi l\'accesso dell\'app e riprova');
+  let email = '';
+  try{ email = JSON.parse(Buffer.from(String(j.id_token).split('.')[1], 'base64url').toString('utf8')).email || ''; }catch(e){}
+  w.secret = { ...(w.secret || {}), grefresh: j.refresh_token };
+  if(!w.secret.gsecret || w.secret.gsecret === KEEP) w.secret.gsecret = cl.secret;
+  w.opts = { ...(w.opts || {}), auth: 'google', provider: 'gmail' };
+  if(email){ w.opts.username = email; w.secret.gemail = email; }
+  googleTokens.set(j.refresh_token, { token: j.access_token, exp: Date.now() + (+j.expires_in || 3600) * 1000 });
+  save(cfg);
+  cache.clear();
+  return { email };
+}
+const pulisciStati = () => { const t = Date.now(); for(const [k, v] of googleStates) if(t - v.t > 15 * 60e3) googleStates.delete(k); };
+
+/* rotte /api/oauth/google/... chiamate da server.js.
+   Restituisce { json, status } oppure { redirect }, o null se la rotta non e' sua. */
+async function googleRoute(url, body, cfg, save){
+  const rotta = url.pathname;
+  googleCfg = () => cfg;
+  if(rotta === '/api/oauth/google/start'){
+    let b = {}; try{ b = JSON.parse(body || '{}'); }catch(e){}
+    const w = ((cfg && cfg.widgets) || []).find(x => x && x.id === b.w);
+    if(!w) return { status: 400, json: { ok: false, error: 'casella non trovata: salvala e riprova' } };
+    if(!googleClient(cfg, w)) return { status: 400, json: { ok: false, error: 'scrivi Client ID e Client secret di Google' } };
+    const redirect = String(b.redirect || '');
+    if(!(redirect === 'http://localhost' || /^https?:\/\/[^/?#]+(\/[^?#]*)?\/api\/oauth\/google\/callback$/.test(redirect)))
+      return { status: 400, json: { ok: false, error: 'indirizzo di ritorno non valido' } };
+    pulisciStati();
+    const state = require('crypto').randomBytes(18).toString('base64url');
+    googleStates.set(state, { wid: w.id, redirect, t: Date.now() });
+    const q = new URLSearchParams({ client_id: String(w.opts.gclient).trim(), redirect_uri: redirect, response_type: 'code', scope: G_SCOPE,
+      access_type: 'offline', prompt: 'consent', state });
+    if(/@/.test(w.opts.username || '')) q.set('login_hint', w.opts.username);
+    return { json: { ok: true, url: G_AUTH + '?' + q.toString(), state } };
+  }
+  // ritorno automatico da Google (dashboard in https o su localhost)
+  if(rotta === '/api/oauth/google/callback'){
+    const sid = url.searchParams.get('state') || '';
+    const st = googleStates.get(sid);
+    const base = st ? st.redirect.replace(/api\/oauth\/google\/callback$/, '') : '/';
+    if(!st) return { redirect: base + '?google_error=' + encodeURIComponent('richiesta scaduta: riprova') };
+    googleStates.delete(sid);
+    if(url.searchParams.get('error')) return { redirect: base + '?google_error=' + encodeURIComponent('Google ha risposto: ' + url.searchParams.get('error')) };
+    try{
+      const r = await googleExchange(cfg, st, url.searchParams.get('code') || '', save);
+      return { redirect: base + '?google=ok&email=' + encodeURIComponent(r.email) };
+    }catch(e){ return { redirect: base + '?google_error=' + encodeURIComponent(e.message) }; }
+  }
+  // ritorno "a mano": l'utente incolla l'indirizzo http://localhost/?code=... della pagina finale
+  if(rotta === '/api/oauth/google/finish'){
+    let b = {}; try{ b = JSON.parse(body || '{}'); }catch(e){}
+    let code = '', state = String(b.state || '');
+    const testo = String(b.url || '').trim();
+    try{
+      const u = new URL(testo);
+      if(u.searchParams.get('error')) return { status: 400, json: { ok: false, error: 'Google ha risposto: ' + u.searchParams.get('error') } };
+      code = u.searchParams.get('code') || '';
+      state = u.searchParams.get('state') || state;
+    }catch(e){ code = testo; }
+    const st = googleStates.get(state);
+    if(!st) return { status: 400, json: { ok: false, error: 'richiesta scaduta o indirizzo incompleto: premi di nuovo "Accedi con Google"' } };
+    if(!code) return { status: 400, json: { ok: false, error: 'nell\'indirizzo incollato non c\'e\' il codice di Google (deve contenere "code=")' } };
+    try{
+      const r = await googleExchange(cfg, st, code, save);
+      googleStates.delete(state);
+      return { json: { ok: true, email: r.email } };
+    }catch(e){ return { status: 400, json: { ok: false, error: e.message } }; }
+  }
+  return null;
+}
+
+module.exports = { googleRoute, handle, scrubSecrets, mergeSecrets, parseIcs, parseFeed, KEEP };

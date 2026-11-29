@@ -984,11 +984,16 @@ body.shape-squircle .dock-item.system .app-icon.lib-dock{ -webkit-mask-image:var
   background:rgba(118,118,128,.28); color:#fff;
 }
 .lib-pill:hover{ background:rgba(140,140,150,.42); }
-.lib-grid{
-  --ic:clamp(58px, 5.6vw, 76px);
-  display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(var(--ic) + 36px), 1fr));
-  gap:26px 8px; max-width:1080px; margin:0 auto;
+/* tutta la larghezza dello schermo, come la Home: icone grandi, righe ariose */
+.al-grid{
+  --ic:clamp(62px, 5.4vw, 88px);
+  display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(var(--ic) + 44px), 1fr));
+  gap:clamp(24px, 3.2vh, 38px) 10px; max-width:1500px; margin:0 auto;
+  padding:4px clamp(0px, 2vw, 32px) 0;
 }
+.lib-bar{ max-width:1500px; padding:0 clamp(0px, 2vw, 32px); }
+.lib-scroll{ scrollbar-width:none; }
+.lib-scroll::-webkit-scrollbar{ display:none; }
 .lib-app{ --icon:var(--ic); display:flex; flex-direction:column; align-items:center; gap:7px; min-width:0; border:0; background:none; color:#fff; cursor:pointer; }
 .lib-app .lib-ic{ position:relative; width:var(--ic); height:var(--ic); }
 .lib-app:active .lib-ic{ transform:scale(.92); }
@@ -1008,7 +1013,7 @@ body.shape-squircle .dock-item.system .app-icon.lib-dock{ -webkit-mask-image:var
 }
 .lib-fbox .app-icon img{ width:100%; height:100%; object-fit:cover; }
 .lib-fbox .app-icon .letter{ font-size:calc(var(--ic) * .09); font-weight:700; }
-.lib-open .lib-grid{ max-width:none; }
+.lib-open .al-grid{ max-width:none; }
 .lib-open-head .lib-pill{ margin-left:auto; }
 
 /* finestre: scegliere le app di una cartella, spostare un'app */
@@ -1037,7 +1042,7 @@ body.shape-squircle .dock-item.system .app-icon.lib-dock{ -webkit-mask-image:var
 .lf-ico{ width:20px; height:20px; border-radius:6px; background:rgba(255,255,255,.22); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3); }
 
 @media (max-width:640px){
-  .lib-grid{ --ic:calc((100vw - 28px - 3 * 14px) / 4 - 22px); grid-template-columns:repeat(4, 1fr); gap:20px 14px; }
+  .al-grid{ --ic:calc((100vw - 28px - 3 * 14px) / 4 - 22px); grid-template-columns:repeat(4, 1fr); gap:20px 14px; }
   .lib-bar{ margin-bottom:18px; }
   .lib-pill{ height:32px; padding:0 12px; }
 }
@@ -1054,3 +1059,25 @@ body.shape-squircle .dock-item.system .app-icon.lib-dock{ -webkit-mask-image:var
 /* titoli dei gruppi: maiuscola solo all'inizio ("Ultima ora", non "Ultima Ora") */
 .nl-h{ text-transform:none; }
 .nl-h::first-letter{ text-transform:uppercase; }
+
+/* ============================================================
+   Accedi con Google (impostazioni della casella Mail)
+   ============================================================ */
+.gbox{ display:flex; flex-direction:column; gap:10px; padding:14px; border-radius:14px; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1); }
+.gstate{ font-size:13px; color:rgba(255,255,255,.7); }
+.gstate b{ color:#30d158; }
+.gbtn{
+  display:inline-flex; align-items:center; justify-content:center; gap:10px; align-self:flex-start;
+  height:40px; padding:0 18px 0 14px; border:0; border-radius:999px; cursor:pointer; text-decoration:none;
+  background:#fff; color:#1f1f1f; font:inherit; font-size:14px; font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,.3);
+}
+.gbtn:hover{ background:#f1f3f4; }
+.gbtn svg{ width:20px; height:20px; flex:0 0 auto; }
+.gsetup summary{ cursor:pointer; font-size:13px; color:rgba(255,255,255,.8); }
+.gsetup[open] summary{ margin-bottom:10px; }
+.gsetup .field{ margin-bottom:8px; }
+.gsetup .hint a{ color:#8ea2ff; }
+.gcopy{ display:block; margin:6px 0; padding:6px 9px; border-radius:8px; background:rgba(0,0,0,.35); font-size:12px; user-select:all; word-break:break-all; }
+.gsteps{ margin:0; padding-left:20px; display:flex; flex-direction:column; gap:14px; font-size:14px; line-height:1.45; }
+.gsteps .gbtn{ margin-bottom:6px; }

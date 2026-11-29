@@ -199,7 +199,7 @@ function libTile(x){
   b.setAttribute('role', 'button');
   b.innerHTML = '<div class="lib-ic"><div class="app-icon"></div></div><span></span>';
   paintIcon(b.querySelector('.app-icon'), x.app);
-  b.querySelector('span').textContent = x.app.name;
+  b.querySelector(':scope > span').textContent = x.app.name || String(x.app.url || '').replace(/^https?:\/\//, '').split(/[/:]/)[0];
   if(!x.home){
     const plus = document.createElement('button');
     plus.className = 'lib-plus';
@@ -220,7 +220,7 @@ function folderTile(f){
   b.innerHTML = '<div class="lib-ic"><div class="lib-fbox"></div></div><span></span>';
   const box = b.querySelector('.lib-fbox');
   apps.slice(0, 9).forEach(x => { const m = document.createElement('div'); m.className = 'app-icon'; paintIcon(m, x.app); box.appendChild(m); });
-  b.querySelector('span').textContent = f.name;
+  b.querySelector(':scope > span').textContent = f.name;
   return b;
 }
 /* le quattro miniature dell'icona della Libreria nella dock */
@@ -275,11 +275,11 @@ function renderLibrary(){
     const wrap = document.createElement('div');
     wrap.className = 'lib-open';
     wrap.innerHTML = `<div class="lib-open-head"><button class="lib-back" aria-label="Indietro">&#8249;</button><h2></h2>
-      <button class="lib-pill" data-fedit>Modifica</button></div><div class="lib-grid"></div>`;
+      <button class="lib-pill" data-fedit>Modifica</button></div><div class="al-grid"></div>`;
     wrap.querySelector('h2').textContent = f.name;
     wrap.querySelector('.lib-back').addEventListener('click', libraryBack);
     wrap.querySelector('[data-fedit]').addEventListener('click', () => folderDialog(f));
-    const grid = wrap.querySelector('.lib-grid');
+    const grid = wrap.querySelector('.al-grid');
     const dentro = folderApps(f.id).sort(byName);
     dentro.forEach(x => grid.appendChild(libTile(x)));
     if(!dentro.length) grid.outerHTML = '<div class="lib-empty"><span>Cartella vuota: tocca "Modifica" per scegliere le app, oppure tasto destro su un\'app → "Sposta in cartella".</span></div>';
@@ -298,7 +298,7 @@ function renderLibrary(){
   body.appendChild(bar);
 
   const grid = document.createElement('div');
-  grid.className = 'lib-grid';
+  grid.className = 'al-grid';
   if(libFilter === 'all') libFolders().forEach(f => grid.appendChild(folderTile(f)));
   filtra(fuori).sort(byName).forEach(x => grid.appendChild(libTile(x)));
   if(libFilter === 'off') filtra(apps.filter(x => x.app.lf && libFolder(x.app.lf))).sort(byName).forEach(x => grid.appendChild(libTile(x)));
@@ -363,7 +363,7 @@ function initLibrary(){
     const app = appOf(e.target);
     if(app){ activate(app); return; }
     // tocco sullo spazio vuoto: chiude, come toccare fuori da una cartella
-    if(e.target === body || e.target.classList.contains('lib-grid')) closeLibrary();
+    if(e.target === body || e.target.classList.contains('al-grid')) closeLibrary();
   });
   const menuAt = (ev, target) => {
     const f = foldOf(target);

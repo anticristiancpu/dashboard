@@ -197,12 +197,14 @@ WT.mail = {
   fields: [
     { k: 'provider', label: 'Provider', type: 'select', def: 'gmail', opts: [['gmail', 'Gmail'], ['outlook', 'Outlook / Hotmail'], ['icloud', 'iCloud'], ['yahoo', 'Yahoo'],
       ['libero', 'Libero'], ['aruba', 'Aruba'], ['tim', 'TIM'], ['gmx', 'GMX'], ['', 'Altro (scrivo io il server)']] },
-    { k: 'username', label: 'Indirizzo email (utente)', type: 'text', ph: 'nome@gmail.com', req: true },
-    { k: 'password', label: 'Password per le app', type: 'secret', req: true,
-      help: 'Quasi tutti i provider vogliono una "password per le app" al posto di quella normale (Gmail: account Google → Sicurezza → Verifica in due passaggi → Password per le app). Resta sul server, non nel browser. La casella e\' letta in sola lettura: nulla viene segnato come letto.' },
-    { k: 'host', label: 'Server IMAP (solo per "Altro")', type: 'text', ph: 'imap.tuodominio.it' },
-    { k: 'security', label: 'Sicurezza', type: 'select', def: 'ssl', opts: [['ssl', 'SSL/TLS (porta 993)'], ['starttls', 'STARTTLS (porta 143)'], ['none', 'Nessuna (solo rete di casa)']] },
-    { k: 'port', label: 'Porta (vuoto = predefinita)', type: 'number' },
+    { k: '_google', label: 'Accedi con Google', type: 'google', showIf: ['provider', ['gmail']] },
+    { k: 'username', label: 'Indirizzo email (utente)', type: 'text', ph: 'nome@gmail.com',
+      help: 'Con "Accedi con Google" si compila da solo.' },
+    { k: 'password', label: 'Password per le app', type: 'secret',
+      help: 'Non serve se hai usato "Accedi con Google". Per gli altri provider: quasi tutti vogliono una "password per le app" al posto di quella normale. Resta sul server, non nel browser. La casella e\' letta in sola lettura: nulla viene segnato come letto.' },
+    { k: 'host', label: 'Server IMAP', type: 'text', ph: 'imap.tuodominio.it', showIf: ['provider', ['']] },
+    { k: 'security', label: 'Sicurezza', type: 'select', def: 'ssl', opts: [['ssl', 'SSL/TLS (porta 993)'], ['starttls', 'STARTTLS (porta 143)'], ['none', 'Nessuna (solo rete di casa)']], showIf: ['provider', ['']] },
+    { k: 'port', label: 'Porta (vuoto = predefinita)', type: 'number', showIf: ['provider', ['']] },
     { k: 'mailbox', label: 'Cartella', type: 'text', def: 'INBOX' },
     { k: 'web', label: 'Webmail da aprire toccando una mail (facoltativo)', type: 'url', ph: 'https://webmail.tuodominio.it',
       help: 'Per i provider dell\'elenco c\'e\' gia\'. Con Gmail si apre direttamente la mail toccata.' },
@@ -569,7 +571,9 @@ function openWidgetEditor(w, cfg = {}){
   const def = WT[w.type];
   const apps = allEntries().filter(e => e.item.url && e.item.type !== 'folder').map(e => e.item);
   const campi = [{ k: '_title', label: 'Titolo del widget', type: 'text', ph: wName({ ...w, title: '' }) }, ...def.fields];
-  const html = `<form class="wform" autocomplete="off">` + campi.map(f => {
+  const html = `<form class="wform" autocomplete="off">` + campi.map(f => `<div class="wf-wrap" data-wk="${esc(f.k)}">${fieldHtml(f)}</div>`).join('') + `<datalist id="wf-apps">${apps.map(a => `<option value="${esc(a.url)}">${esc(a.name)}</option>`).join('')}</datalist></form>` +
+    (def.server && !store.remote ? hint('Attenzione: senza il server del container questo widget non puo\' leggere i dati.') : '');
+  function fieldHtml(f){
     const val = f.k === '_title' ? (w.title || '') : (w.opts[f.k] ?? f.def ?? '');
     const id = 'wf-' + f.k;
     const help = f.help ? `<span class="hint">${esc(f.help)}</span>` : '';
@@ -582,6 +586,7 @@ function openWidgetEditor(w, cfg = {}){
           tutte.map(a => `<option value="${esc(a.id)}" ${scelte[i] === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + '</select>').join('') +
         '</div></div>';
     }
+    if(f.type === 'google') return googleFieldHtml(w);
     if(f.type === 'geo') return `<div class="field"><button type="button" class="btn ghost" id="${id}">📍 ${esc(f.label)}</button>
       <span class="hint" id="${id}-msg">${w.opts.lat ? 'Posizione salvata: ' + esc(w.opts.place || '') : ''}</span></div>`;
     let input;
@@ -599,12 +604,27 @@ function openWidgetEditor(w, cfg = {}){
     else if(f.type === 'number') input = `<input id="${id}" type="number" value="${esc(val)}"${ph}>`;
     else input = `<input id="${id}" value="${esc(val)}"${ph} spellcheck="false"${f.type === 'url' ? ' list="wf-apps" inputmode="url"' : ''}>`;
     return `<label class="field"><span>${esc(f.label)}${f.req ? ' *' : ''}</span>${input}${help}</label>`;
-  }).join('') + `<datalist id="wf-apps">${apps.map(a => `<option value="${esc(a.url)}">${esc(a.name)}</option>`).join('')}</datalist></form>` +
-    (def.server && !store.remote ? hint('Attenzione: senza il server del container questo widget non puo\' leggere i dati.') : '');
+  }
   const o = dialog((cfg.isNew ? 'Nuovo widget: ' : '') + wName(w), html,
     `${cfg.isNew ? '' : '<button class="btn danger ghost" data-del>Rimuovi</button>'}<div class="spacer"></div>
      <button class="btn ghost" data-cancel>Annulla</button><button class="btn primary" data-save>${cfg.isNew ? 'Aggiungi' : 'Salva'}</button>`);
   const cleared = new Set();
+  const dipendenze = () => campi.forEach(f => {
+    if(!f.showIf) return;
+    const [k, vals] = f.showIf, src = o.querySelector('#wf-' + k);
+    const wrap = o.querySelector(`.wf-wrap[data-wk="${CSS.escape(f.k)}"]`);
+    if(src && wrap) wrap.classList.toggle('hidden', !vals.includes(src.value));
+  });
+  dipendenze();
+  o.querySelectorAll('select').forEach(sel => sel.addEventListener('change', dipendenze));
+  const gbtn = o.querySelector('[data-glogin]');
+  if(gbtn) gbtn.addEventListener('click', () => {
+    if(!o.querySelector('#wf-gclient').value.trim()){ toast('Scrivi prima il Client ID di Google'); o.querySelector('#wf-gclient').focus(); return; }
+    cfg.afterSave = googleLogin;
+    o.querySelector('[data-save]').click();
+  });
+  const gout = o.querySelector('[data-glogout]');
+  if(gout) gout.addEventListener('click', () => { cleared.add('grefresh'); gout.closest('.gstate').innerHTML = 'L\'accesso verra\' scollegato salvando.'; });
   o.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => {
     cleared.add(b.dataset.clear); b.textContent = 'Verra\' cancellata salvando'; b.disabled = true;
     const inp = o.querySelector('#wf-' + b.dataset.clear); if(inp) inp.placeholder = '';
@@ -629,6 +649,13 @@ function openWidgetEditor(w, cfg = {}){
     for(const f of campi){
       const el = o.querySelector('#wf-' + f.k);
       if(f.type === 'geo') continue;
+      if(f.type === 'google'){
+        next.gclient = o.querySelector('#wf-gclient').value.trim();
+        const gs = o.querySelector('#wf-gsecret').value.trim();
+        if(gs) sec.gsecret = gs;
+        if(cleared.has('grefresh')){ sec.grefresh = ''; sec.gemail = ''; }
+        continue;
+      }
       if(f.type === 'apps'){
         next[f.k] = Array.from({ length: f.count || 4 }, (_, i) => o.querySelector(`#wf-${f.k}-${i}`).value).filter(Boolean);
         continue;
@@ -654,6 +681,7 @@ function openWidgetEditor(w, cfg = {}){
     if(store.remote) await pushConfig(true);         // il server deve avere le chiavi prima di chiedergli i dati
     cfg.back ? cfg.back() : closeWidgetDialogs();
     renderToday(); renderGrid();
+    if(cfg.afterSave){ const fn = cfg.afterSave; cfg.afterSave = null; return fn(w); }
     if(cfg.isNew){ if(todayOverlay()) openToday(); toast(`Widget "${wName(w)}" aggiunto`); }
   });
 }
@@ -1372,6 +1400,99 @@ function renderMailPage(el){
   el.querySelector('.wp-title h2').addEventListener('click', () => { const sc = el.querySelector('.wp-body'); if(sc) sc.scrollTo({ top: 0, behavior: 'smooth' }); });
 }
 
+
+/* ============================================================
+   "Accedi con Google" (caselle Gmail)
+   Con la dashboard in https (o aperta da localhost) Google rimanda
+   direttamente qui. Con http://IP-di-casa Google non lo permette: allora
+   il ritorno va a http://localhost (pagina che non si apre: e' normale)
+   e basta incollare qui l'indirizzo di quella pagina.
+   ============================================================ */
+const googleAuto = () => location.protocol === 'https:' || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+const googleCallback = () => new URL(API + 'oauth/google/callback', location.href).href;
+function googleFieldHtml(w){
+  const s = w.secret || {};
+  const altro = mailWidgets().find(x => x !== w && x.opts.gclient);
+  const gclient = w.opts.gclient || (altro && altro.opts.gclient) || '';
+  const secretSalvato = s.gsecret || (altro && altro.secret && altro.secret.gsecret && altro.opts.gclient === gclient);
+  const collegato = s.grefresh;
+  const ritorno = googleAuto() ? googleCallback() : 'http://localhost';
+  return `<div class="field gbox">
+    <div class="gstate">${collegato ? `<b>✓ Collegata</b>${w.opts.username ? ' come ' + esc(w.opts.username) : ''} <button type="button" class="wlink" data-glogout>Scollega</button>` : 'Non ancora collegata.'}</div>
+    <button type="button" class="gbtn" data-glogin><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>${collegato ? 'Accedi di nuovo con Google' : 'Accedi con Google'}</button>
+    <details class="gsetup"${gclient ? '' : ' open'}><summary>Client Google (da impostare una volta)</summary>
+      <label class="field"><span>Client ID</span><input id="wf-gclient" value="${esc(gclient)}" placeholder="1234-abc.apps.googleusercontent.com" spellcheck="false"></label>
+      <label class="field"><span>Client secret</span><input id="wf-gsecret" type="password" autocomplete="new-password" placeholder="${secretSalvato ? 'Salvato sul server: lascia vuoto per non cambiarlo' : 'GOCSPX-...'}"></label>
+      <span class="hint">Google non permette app "condivise" per la posta: il client lo crei tu, gratis, in
+        <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">console.cloud.google.com</a>
+        → Client → Crea client → <i>Applicazione web</i>. In "URI di reindirizzamento autorizzati" aggiungi:
+        <code class="gcopy">${esc(ritorno)}</code>
+        ${googleAuto() ? '' : '<br>La dashboard e\' aperta in http da un indirizzo di casa, che Google non accetta: alla fine del login la pagina "localhost" non si aprira\' (e\' normale) e ti chiedero\' di incollarne l\'indirizzo. Con la dashboard in https il ritorno e\' automatico.'}
+        Nel "Pubblico" dell'app aggiungi il tuo indirizzo Gmail e poi premi "Pubblica app", cosi' l'accesso non scade ogni 7 giorni. Guida completa nel README.</span>
+    </details>
+  </div>`;
+}
+async function googleLogin(w){
+  const auto = googleAuto();
+  let j;
+  try{
+    const r = await fetch(API + 'oauth/google/start', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ w: w.id, redirect: auto ? googleCallback() : 'http://localhost' }) });
+    j = await r.json();
+  }catch(e){ j = { ok: false, error: e.message }; }
+  if(!j.ok){ toast('Accedi con Google: ' + (j.error || 'errore')); return; }
+  if(auto){ location.href = j.url; return; }
+  // ritorno a mano: un link vero (niente blocco dei popup) e il campo dove incollare
+  const o = dialog('Accedi con Google', `<ol class="gsteps">
+      <li><a class="gbtn" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">Apri l'accesso a Google</a><br>
+        Scegli l'account e consenti l'accesso alla posta. Se compare "Google non ha verificato questa app": <i>Avanzate</i> → <i>Vai a ...</i> (l'app e' la tua).</li>
+      <li>Alla fine si apre una pagina "localhost" che non funziona: e' normale. Copia l'indirizzo completo dalla barra in alto.</li>
+      <li><label class="field"><span>Incolla qui l'indirizzo</span><input id="g-paste" placeholder="http://localhost/?state=...&code=..." spellcheck="false"></label></li>
+    </ol>`, '<div class="spacer"></div><button class="btn ghost" data-cancel>Annulla</button><button class="btn primary" data-ok>Collega</button>');
+  o.querySelector('[data-cancel]').addEventListener('click', closeWidgetDialogs);
+  const inp = o.querySelector('#g-paste');
+  const ok = async () => {
+    const v = inp.value.trim();
+    if(!v){ inp.focus(); return; }
+    const b = o.querySelector('[data-ok]'); b.disabled = true; b.textContent = 'Collego...';
+    let r;
+    try{ r = await (await fetch(API + 'oauth/google/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: v, state: j.state }) })).json(); }
+    catch(e){ r = { ok: false, error: e.message }; }
+    b.disabled = false; b.textContent = 'Collega';
+    if(!r.ok){ toast(r.error || 'Errore'); return; }
+    googleLinked(w, r.email);
+    closeWidgetDialogs();
+  };
+  o.querySelector('[data-ok]').addEventListener('click', ok);
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter') ok(); });
+  inp.addEventListener('paste', () => setTimeout(() => { if(/code=/.test(inp.value)) ok(); }, 50));
+}
+/* il server ha salvato l'accesso: lo segno anche qui, cosi' i prossimi salvataggi non lo perdono */
+function googleLinked(w, email){
+  if(w){
+    w.secret = { ...(w.secret || {}), grefresh: WKEEP, gsecret: (w.secret && w.secret.gsecret) || WKEEP };
+    w.opts = { ...w.opts, auth: 'google', provider: 'gmail' };
+    if(email) w.opts.username = email;
+    WR.delete(w.id); WR.delete('full:' + w.id);
+    save();
+  }
+  toast(`Gmail collegato${email ? ': ' + email : ''}`);
+  renderToday();
+  if(typeof mailLoadAll === 'function') mailLoadAll(true);
+}
+/* ritorno automatico da Google: ?google=ok oppure ?google_error=... */
+function googleReturn(){
+  const q = new URLSearchParams(location.search);
+  if(!q.has('google') && !q.has('google_error')) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if(q.get('google_error')) setTimeout(() => toast('Accedi con Google: ' + q.get('google_error')), 400);
+  else setTimeout(() => {
+    toast(`Gmail collegato${q.get('email') ? ': ' + q.get('email') : ''}`);
+    const i = extraPages().indexOf('mail');
+    if(i >= 0 && typeof goPage === 'function') goPage(document.querySelectorAll('#pages > .page:not(.wpage)').length + i);
+  }, 400);
+}
+
 /* ---- notizie: quattro viste a scelta ---- */
 const NEWS_VIEWS = [
   ['mag',   'Rivista', '<rect x="3" y="4" width="18" height="7" rx="1.5"/><path d="M3 15h8M3 19h8M14 15h7M14 19h7"/>'],
@@ -1505,6 +1626,7 @@ function renderNewsPage(el, w, r){
    Avvio
    ============================================================ */
 function initWidgets(){
+  googleReturn();
   $('#today-edit').addEventListener('click', openWidgetManager);
   $('#today-settings').addEventListener('click', () => openSettings());
   $('#today-close').addEventListener('click', closeToday);

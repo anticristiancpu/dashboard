@@ -162,11 +162,49 @@ mail e gli articoli. Toccando il titolo si torna in cima.
 Ogni casella e' un widget **Mail** (dalla pagina Mail: **+**). Scegli il provider (Gmail,
 Outlook, iCloud, Yahoo, Libero, Aruba, TIM, GMX) oppure *Altro* e scrivi server IMAP, porta e
 sicurezza. Quasi tutti i provider vogliono una **password per le app** al posto di quella
-normale (Gmail: account Google → Sicurezza → Verifica in due passaggi → Password per le app).
+normale. Per **Gmail** c'e' anche il pulsante **Accedi con Google** (vedi sotto).
 La password resta sul server del container. La dashboard legge la posta **in sola lettura**
 (IMAP `EXAMINE`): non segna nulla come letto e non puo' cancellare o inviare. Dalla seconda
 casella in poi il widget, di base, compare solo nella pagina e non nella colonna (si cambia
 nelle sue impostazioni).
+
+#### Gmail con "Accedi con Google"
+
+Per Gmail c'e' il pulsante **Accedi con Google**: niente password, la dashboard riceve da
+Google un permesso di sola lettura della posta che resta sul server (puoi revocarlo in
+[myaccount.google.com/permissions](https://myaccount.google.com/permissions)). Google pero'
+non permette app "condivise" per leggere la posta: serve un **client OAuth tuo**, gratis,
+da creare una volta sola.
+
+1. Apri [console.cloud.google.com](https://console.cloud.google.com/) e crea un progetto
+   (es. "Dashboard").
+2. *API e servizi → Libreria*: cerca **Gmail API** e premi **Abilita**.
+3. *Google Auth Platform* (o *Schermata consenso OAuth*): **Inizia**, nome dell'app
+   (es. "Dashboard"), la tua email, pubblico **Esterno**.
+4. *Pubblico*: aggiungi il tuo indirizzo Gmail tra gli utenti di test, poi premi
+   **Pubblica app** ("In produzione"). Cosi' l'accesso non scade: in modalita' di prova Google
+   lo fa scadere dopo 7 giorni. Non serve chiedere la verifica a Google: l'app la usi solo tu.
+5. *Client → Crea client*: tipo **Applicazione web**. In **URI di reindirizzamento
+   autorizzati** aggiungi:
+   - `http://localhost` (sempre: serve quando la dashboard e' aperta in http da un indirizzo
+     di casa, es. `http://192.168.1.10:8080`)
+   - `https://il-tuo-dominio/api/oauth/google/callback` solo se apri la dashboard in https
+     (l'indirizzo esatto e' scritto nelle impostazioni della casella).
+6. Copia **Client ID** e **Client secret** nelle impostazioni della casella Gmail
+   (sezione *Client Google*) e premi **Accedi con Google**.
+
+Al login Google mostra "Google non ha verificato questa app": e' la tua, quindi *Avanzate →
+Vai a Dashboard*. Poi:
+
+- **dashboard in https** (o aperta da `localhost`): Google torna da solo alla dashboard e
+  la casella e' collegata;
+- **dashboard in http con un IP di casa**: Google non accetta quell'indirizzo come ritorno,
+  quindi alla fine si apre una pagina `localhost` che non funziona. E' normale: copia
+  l'indirizzo dalla barra e incollalo nella finestra della dashboard (basta incollarlo, si
+  collega da solo). Per un ritorno automatico anche da fuori casa basta mettere la dashboard
+  dietro https, per esempio con un reverse proxy o con `tailscale serve`.
+
+Per altre caselle Gmail il client resta lo stesso: Client ID e secret vengono riproposti.
 
 Usano i dati del primo widget *Calendario* e del primo widget *Notizie (RSS)* (servono quindi
 il container e i rispettivi indirizzi), ma in versione estesa: due mesi di impegni e fino a 60

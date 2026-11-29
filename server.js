@@ -76,12 +76,26 @@ function leggiConfig(){
   }catch(e){ return null; }
 }
 
+function scriviConfig(cfg){
+  if(fs.existsSync(CONFIG)) fs.copyFileSync(CONFIG, BACKUP);   // una copia della versione precedente
+  fs.writeFileSync(CONFIG, JSON.stringify(cfg));
+  cfgCache = { mtime: 0, cfg: null };
+}
+
 async function api(req, res, url){
   const rotta = url.pathname;
 
   if(req.method === 'GET' && (rotta === '/api/status' || rotta === '/api/system' || rotta.startsWith('/api/widget/'))){
     const out = await widgets.handle(rotta, leggiConfig() || {}, DATA, url.searchParams.get('full') === '1');
     if(out) return json(res, 200, out);
+  }
+
+  /* "Accedi con Google" per le caselle Gmail */
+  if(rotta.startsWith('/api/oauth/google/')){
+    const corpo = req.method === 'POST' ? await readBody(req, 64 * 1024) : '';
+    const out = await widgets.googleRoute(url, corpo, leggiConfig() || {}, scriviConfig);
+    if(out && out.redirect){ res.writeHead(302, { Location: out.redirect, 'Cache-Control': 'no-store' }); return res.end(); }
+    if(out) return json(res, out.status || 200, out.json);
   }
 
   if(rotta === '/api/health'){
@@ -100,8 +114,7 @@ async function api(req, res, url){
       try{ nuova = JSON.parse(corpo); }catch(e){ return json(res, 400, { errore: 'JSON non valido' }); }
       // dove il browser rimanda "__keep__" rimetto la chiave gia' salvata
       nuova = widgets.mergeSecrets(nuova, leggiConfig());
-      if(fs.existsSync(CONFIG)) fs.copyFileSync(CONFIG, BACKUP);   // una copia della versione precedente
-      fs.writeFileSync(CONFIG, JSON.stringify(nuova));
+      scriviConfig(nuova);
       return json(res, 200, { ok: true, salvato: new Date().toISOString() });
     }
     if(req.method === 'DELETE'){
