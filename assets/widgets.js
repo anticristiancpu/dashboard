@@ -869,8 +869,10 @@ function renderFavorites(el, w){
   top.forEach(a => {
     const b = document.createElement('button');
     b.className = 'wapp';
-    b.innerHTML = '<div class="app-icon"></div><span></span>';
-    b.querySelector('span').textContent = a.name;
+    // solo l'icona: il nome resta come suggerimento al passaggio e per i lettori di schermo
+    b.innerHTML = '<div class="app-icon"></div>';
+    b.title = a.name;
+    b.setAttribute('aria-label', a.name);
     paintIcon(b.querySelector('.app-icon'), a);
     b.addEventListener('click', () => activate(a));
     box.appendChild(b);
