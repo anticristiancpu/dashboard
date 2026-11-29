@@ -106,28 +106,38 @@ risolvono; in quel caso usa l'indirizzo IP.
 ## Libreria app
 
 Come su iPad: il pulsante con i quattro quadratini nella dock apre la **Libreria app**, con
-tutte le app raggruppate per categoria. Sulla Home restano solo quelle che vuoi tu.
+**tutte** le app come icone in ordine alfabetico. Sulla Home restano solo quelle che vuoi tu.
+
+**Niente si perde**: togliere un'app dalla Home o dalla dock (menu, ✕ in modalita' modifica,
+pulsante nella scheda dell'app) la lascia nella Libreria. Eliminare una cartella della Home
+lascia le sue app nella Libreria. Solo dalla Libreria si elimina un'app **per sempre**.
 
 | Azione | Come |
 |---|---|
-| Togliere un'app dalla Home senza cancellarla | Click destro (o tieni premuto) → **Rimuovi dalla Home**, oppure la ✕ in modalita' modifica |
-| Rimetterla sulla Home | Nella Libreria: il **+** verde sull'icona, o click destro → **Aggiungi alla Home** |
-| Aggiungere un link | Pulsante **+** in alto nella Libreria (di base va anche sulla Home: togli la spunta per tenerlo solo nella Libreria) |
-| Vedere tutte le app di una categoria | Tocca la casella con le miniature, o il nome della categoria |
+| Togliere un'app dalla Home | Click destro (o tieni premuto) → **Togli dalla Home**, oppure la ✕ in modalita' modifica |
+| Rimetterla sulla Home | Nella Libreria: click destro → **Aggiungi alla Home**, o il **+** verde sull'icona |
+| Vedere solo quelle non sulla Home | Filtro **Non sulla Home** in alto |
+| Creare una cartella | **+ Nuova cartella** (o **+** in alto → Nuova cartella): nome e app da metterci |
+| Mettere un'app in una cartella | Click destro → **Sposta in cartella...**, oppure il campo *Cartella nella Libreria* della scheda dell'app |
+| Aggiungere un link | **+** in alto → *Nuova app (link)* (di base va anche sulla Home: togli la spunta per tenerlo solo nella Libreria) |
+| Eliminare per sempre | Nella Libreria: click destro → **Elimina per sempre** |
 | Cercare | Il campo in alto: elenco alfabetico. `Esc` torna indietro, poi chiude |
 
-Le categorie vengono, in quest'ordine: dal campo **Categoria** nella scheda dell'app, dal nome
-della cartella della Home che la contiene, dal riconoscimento automatico delle app
-self-hosted piu' comuni (Media, Download, Rete, Sistema, Casa, AI...), altrimenti "Altre".
-In cima ci sono sempre **Suggerimenti** (le piu' usate) e **Aggiunte di recente**.
-Le app che stanno solo nella Libreria si trovano anche con la ricerca della Home.
+Le cartelle della Libreria esistono solo se le crei tu (nessuna categoria automatica) e sono
+indipendenti da quelle della Home. Le app che stanno solo nella Libreria si trovano anche con
+la ricerca della Home.
 
-## Pagine Calendario e Notizie
+## Pagine Calendario, Mail e Notizie
 
-Dopo le pagine delle app, scorrendo, ci sono due pagine a tutto schermo:
+Dopo le pagine delle app, scorrendo, ci sono tre pagine a tutto schermo:
 
 - **Calendario**: il mese intero con gli impegni scritti dentro i giorni, le frecce per
   cambiare mese e la colonna dei **prossimi eventi**; toccando un giorno si vedono i suoi.
+- **Mail**: le caselle di posta unite in un'unica lista (dalla piu' recente), con mittente,
+  oggetto, anteprima del testo, non lette in evidenza, contrassegnate e allegati. Sugli schermi
+  larghi le caselle stanno in una colonna a sinistra con il numero di non lette, sul telefono
+  sono schede in alto; il filtro **Non lette** mostra solo quelle da leggere. Toccando una mail
+  si apre la webmail (con Gmail direttamente quella mail).
 - **Notizie**: gli articoli dei feed RSS, con quattro viste a scelta dal selettore in alto:
   **Rivista** (apertura in evidenza, notizie di spalla, poi il resto), **Elenco** (raggruppato
   per ora, con miniature), **Schede** (colonne ad altezza libera) e **Titoli** (solo titoli e
@@ -143,6 +153,20 @@ utente e una "password per le app" (Impostazioni personali → Sicurezza → Cre
 per le app): la dashboard chiede a Nextcloud l'elenco dei calendari (CalDAV) e li mostra
 tutti, liste di attivita' escluse. Per un solo calendario usa il suo link
 `https://tuo-cloud/remote.php/dav/calendars/UTENTE/NOME-CALENDARIO?export`.
+
+Nelle pagine Mail e Notizie la testata (titolo, viste, filtri) resta ferma: scorrono solo le
+mail e gli articoli. Toccando il titolo si torna in cima.
+
+### Mail
+
+Ogni casella e' un widget **Mail** (dalla pagina Mail: **+**). Scegli il provider (Gmail,
+Outlook, iCloud, Yahoo, Libero, Aruba, TIM, GMX) oppure *Altro* e scrivi server IMAP, porta e
+sicurezza. Quasi tutti i provider vogliono una **password per le app** al posto di quella
+normale (Gmail: account Google → Sicurezza → Verifica in due passaggi → Password per le app).
+La password resta sul server del container. La dashboard legge la posta **in sola lettura**
+(IMAP `EXAMINE`): non segna nulla come letto e non puo' cancellare o inviare. Dalla seconda
+casella in poi il widget, di base, compare solo nella pagina e non nella colonna (si cambia
+nelle sue impostazioni).
 
 Usano i dati del primo widget *Calendario* e del primo widget *Notizie (RSS)* (servono quindi
 il container e i rispettivi indirizzi), ma in versione estesa: due mesi di impegni e fino a 60
@@ -336,11 +360,11 @@ assets/app.js         stato, rendering, drag & drop, impostazioni
 assets/icons.js       sorgenti delle librerie di icone, sfondi predefiniti, app di esempio
 assets/widgets.js     widget: catalogo, colonna "Oggi", galleria ed editor
 assets/widgets.css    aspetto dei widget
-assets/library.js     Libreria app: categorie, Home <-> Libreria
+assets/library.js     Libreria app: icone, cartelle create a mano, Home/dock <-> Libreria
 Dashboard.vbs         Windows: avvio senza finestre (doppio clic qui)
 dashboard-server.ps1  Windows: server locale + icona nella barra delle applicazioni
 server.js             container: file statici + configurazione condivisa
-widget-api.js         container: dati dei widget, stato delle app, risorse del server
+widget-api.js         container: dati dei widget (anche posta IMAP), stato delle app, risorse del server
 Dockerfile            immagine (node:22-alpine, senza dipendenze)
 docker-compose.yml    avvio con volume su /data
 ```

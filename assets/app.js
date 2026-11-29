@@ -162,12 +162,13 @@ const DEFAULTS = () => ({
     dividerStyle: 'line', dividerWidth: 11,
     engine: 'https://duckduckgo.com/?q=',
     widgets: true, todayPin: true, statusDots: true, layoutV2: true,
-    pageCal: true, pageRss: true, newsView: 'mag'
+    pageCal: true, pageMail: true, pageRss: true, newsView: 'mag', mailUnread: false
   },
   items: [],
   dock: [],
   widgets: [],
-  library: []          // app che non stanno sulla Home: si trovano nella Libreria app
+  library: [],         // app che non stanno sulla Home: si trovano nella Libreria app
+  libFolders: []       // cartelle della Libreria, create a mano: [{ id, name }]
 });
 
 let state = DEFAULTS();
@@ -189,6 +190,15 @@ function adopt(s){
   state.wallpaper = Object.assign({preset:'aurora', image:null}, s.wallpaper || {});
   state.items = s.items || []; state.dock = s.dock || [];
   state.library = Array.isArray(s.library) ? s.library : [];
+  state.libFolders = Array.isArray(s.libFolders) ? s.libFolders : [];
+  // Libreria senza categorie automatiche: le vecchie categorie (quasi tutte
+  // dedotte da sole) spariscono una volta; le cartelle ora le crea l'utente
+  if(!(s.ui && s.ui.libV3)){
+    const pulisci = a => { if(a && 'cat' in a) delete a.cat; };
+    state.items.forEach(it => { pulisci(it); (it.items || []).forEach(pulisci); });
+    state.dock.forEach(pulisci); state.library.forEach(pulisci);
+    state.ui.libV3 = true;
+  }
   // configurazioni di prima dei widget: parto con un set di base
   state.widgets = Array.isArray(s.widgets) ? s.widgets : seedWidgets();
   migrate(s);
@@ -557,16 +567,9 @@ function tileEl(item, ctx){
   }
   el.querySelector('.badge').addEventListener('click', ev => {
     ev.stopPropagation();
-    if(item.type === 'folder' && item.items.length){
-      if(!confirm(`Eliminare la cartella "${item.name}"? Le ${item.items.length} app che contiene torneranno sulla scrivania.`)) return;
-      const e = findEntry(item.id);
-      if(e){ e.list.splice(e.index, 1, ...item.items); }
-    }else if(item.type === 'folder'){
-      removeById(item.id);
-    }else{
-      toLibrary(item.id);
-    }
-    save(); render();
+    // niente si cancella dalla Home o dalla dock: le app restano nella Libreria
+    if(item.type === 'folder' && item.items.length && !confirm(`Eliminare la cartella "${item.name}"? Le ${item.items.length} app che contiene restano nella Libreria app.`)) return;
+    retire(item.id);
   });
   el.addEventListener('click', ev => {
     if(el.dataset.moved === '1'){ el.dataset.moved = ''; return; }
@@ -1198,11 +1201,10 @@ function openCtx(ev, item, ctx){
       }]);
       if(inDock) rows.push(['Aggiungi separatore qui', () => addDivider(item.id)]);
       rows.push(['sep']);
-      if(!inDock && item.type !== 'folder') rows.push(['Rimuovi dalla Home', () => toLibrary(item.id)]);
-      rows.push([inDock ? 'Rimuovi dalla dock' : item.type === 'folder' ? 'Elimina cartella' : 'Elimina app', () => {
-        if(item.type === 'folder' && item.items.length && !confirm(`Eliminare "${item.name}" e le ${item.items.length} app che contiene?`)) return;
-        if(!inDock && item.type !== 'folder' && !confirm(`Eliminare "${item.name}"? Sparira' anche dalla Libreria app.`)) return;
-        removeById(item.id); save(); render();
+      // da qui non si elimina nulla per sempre: le app restano nella Libreria app
+      rows.push([inDock ? (item.action ? 'Rimuovi dalla dock' : 'Togli dalla dock') : item.type === 'folder' ? 'Elimina cartella' : 'Togli dalla Home', () => {
+        if(item.type === 'folder' && item.items.length && !confirm(`Eliminare la cartella "${item.name}"? Le ${item.items.length} app che contiene restano nella Libreria app.`)) return;
+        retire(item.id);
       }, 'danger']);
     }
   }else if(ctx === 'dock'){
@@ -1367,8 +1369,8 @@ function openEditor(item, opts = {}){
   editTarget = item;
   editDockMode = !!opts.dock;
   editLibraryMode = !!opts.library;
-  $('#f-cat').value = (item && item.cat) || '';
-  $('#f-cat-list').innerHTML = libraryCategoryNames().map(c => `<option value="${esc(c)}">`).join('');
+  $('#f-cat').innerHTML = '<option value="">Nessuna</option>' + libFolders().map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+  $('#f-cat').value = (item && item.lf && libFolder(item.lf)) ? item.lf : '';
   editDraft = item
     ? JSON.parse(JSON.stringify({ name:item.name, url:item.url || '', newTab:item.newTab !== false, icon:item.icon || null }))
     : { name:'', url:'', newTab:true, icon:null };
@@ -1384,6 +1386,10 @@ function openEditor(item, opts = {}){
   $('#f-home').checked = true;
   $('#f-dock').checked = false;
   $('#btn-delete').classList.toggle('hidden', !item);
+  if(item){
+    const e = findEntry(item.id);
+    $('#btn-delete').textContent = !e || e.where === 'library' ? 'Elimina per sempre' : e.where === 'dock' ? 'Togli dalla dock' : item.type === 'folder' ? 'Elimina cartella' : 'Togli dalla Home';
+  }
   $('#f-icontext').value = editDraft.icon?.kind === 'text' ? editDraft.icon.text : '';
   $('#f-iconcolor').value = editDraft.icon?.kind === 'text' ? editDraft.icon.color : autoColor(editDraft.name || 'a');
   $('#f-iconurl').value = editDraft.icon?.kind === 'url' ? editDraft.icon.src : '';
@@ -1722,13 +1728,15 @@ $('#btn-save').addEventListener('click', () => {
   if(!name) return toast('Serve almeno un nome');
   editDraft.name = name; editDraft.url = url;
 
-  const cat = $('#f-cat').value.trim();
+  const lf = $('#f-cat').value;
   if(editTarget){
+    const copie = isApp(editTarget) ? copiesOf(editTarget) : [];
     Object.assign(editTarget, { name, url, newTab: editDraft.newTab, icon: draftIcon() });
-    if(cat) editTarget.cat = cat; else delete editTarget.cat;
+    copie.forEach(c => { if(lf) c.item.lf = lf; else delete c.item.lf; });
+    delete editTarget.cat;
   }else{
     const item = { id: uid(), type:'app', name, url, newTab: editDraft.newTab, icon: draftIcon(), added: Date.now() };
-    if(cat) item.cat = cat;
+    if(lf) item.lf = lf;
     if(editDockMode) state.dock.push(item);
     else if(editLibraryMode) ($('#f-home').checked ? state.items : state.library).push(item);
     else{
@@ -1741,8 +1749,11 @@ $('#btn-save').addEventListener('click', () => {
 });
 $('#btn-delete').addEventListener('click', () => {
   if(!editTarget) return;
-  if(editTarget.type === 'folder' && editTarget.items.length && !confirm('Eliminare la cartella e il suo contenuto?')) return;
-  removeById(editTarget.id); save(); closeModal(); render(); if(libraryIsOpen()) renderLibrary();
+  const e = findEntry(editTarget.id);
+  if(!e) return closeModal();
+  // solo dalla Libreria si elimina per sempre; da Home e dock l'app resta nella Libreria
+  if(e.where === 'library'){ const it = editTarget; closeModal(); deleteForever(it); return; }
+  closeModal(); retire(editTarget.id);
 });
 
 /* ============================================================
@@ -1755,7 +1766,7 @@ function openSettings(){
   bind('#s-greeting', u.greeting); bind('#s-logo', u.logo); bind('#s-clock', u.clock);
   bind('#s-labels', u.labels); bind('#s-searchbar', u.searchbar);
   bind('#s-widgets', u.widgets); bind('#s-todaypin', u.todayPin); bind('#s-statusdots', u.statusDots);
-  bind('#s-pagecal', u.pageCal); bind('#s-pagerss', u.pageRss);
+  bind('#s-pagecal', u.pageCal); bind('#s-pagemail', u.pageMail); bind('#s-pagerss', u.pageRss);
   $('#s-statusdots').disabled = !store.remote;
   bind('#s-dockshow', u.dockShow); bind('#s-docklabels', u.dockLabels); bind('#s-dockmagnify', u.dockMagnify);
   bind('#s-dockborder', u.dockBorder); bind('#s-dockshadow', u.dockShadow); bind('#s-dockdots', u.dockDots);
@@ -1824,7 +1835,7 @@ function onUi(id, key, transform = v => v, live = true){
 onUi('#s-greeting','greeting'); onUi('#s-logo','logo'); onUi('#s-clock','clock');
 onUi('#s-labels','labels'); onUi('#s-searchbar','searchbar');
 onUi('#s-widgets','widgets'); onUi('#s-todaypin','todayPin'); onUi('#s-statusdots','statusDots');
-onUi('#s-pagecal','pageCal'); onUi('#s-pagerss','pageRss');
+onUi('#s-pagecal','pageCal'); onUi('#s-pagemail','pageMail'); onUi('#s-pagerss','pageRss');
 $('#s-widgetmgr').addEventListener('click', () => { closeSettings(); openWidgetManager(); });
 onUi('#s-dockshow','dockShow'); onUi('#s-docklabels','dockLabels'); onUi('#s-dockmagnify','dockMagnify');
 onUi('#s-blur','blur', Number, false); onUi('#s-dim','dim', Number, false);

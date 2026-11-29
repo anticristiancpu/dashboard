@@ -119,9 +119,8 @@
             <input id="f-url" placeholder="http://192.168.1.10:8096" spellcheck="false">
           </label>
           <label class="field">
-            <span>Categoria nella Libreria app (vuota = automatica)</span>
-            <input id="f-cat" list="f-cat-list" placeholder="Es. Media, Rete, Casa..." spellcheck="false">
-            <datalist id="f-cat-list"></datalist>
+            <span>Cartella nella Libreria app</span>
+            <select id="f-cat"></select>
           </label>
         </div>
       </div>
@@ -259,6 +258,7 @@
         <label class="check"><input type="checkbox" id="s-todaypin"><span>Colonna fissa a sinistra sugli schermi larghi</span></label>
         <label class="check"><input type="checkbox" id="s-statusdots"><span>Pallino online/offline sulle icone (serve il container)</span></label>
         <label class="check"><input type="checkbox" id="s-pagecal"><span>Pagina Calendario (dopo le app)</span></label>
+        <label class="check"><input type="checkbox" id="s-pagemail"><span>Pagina Mail (dopo le app)</span></label>
         <label class="check"><input type="checkbox" id="s-pagerss"><span>Pagina Notizie (dopo le app)</span></label>
         <button class="btn ghost" id="s-widgetmgr">Gestisci i widget...</button>
         <div class="hint">Come in iPadOS: con lo schermo largo i widget restano in una colonna a

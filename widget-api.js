@@ -540,10 +540,14 @@ H.json = async w => {
 };
 
 /* ---- Feed RSS / Atom ---- */
+const ENT = { nbsp: ' ', egrave: 'è', eacute: 'é', agrave: 'à', aacute: 'á', igrave: 'ì', iacute: 'í', ograve: 'ò', oacute: 'ó', ugrave: 'ù', uacute: 'ú',
+  Egrave: 'È', Eacute: 'É', Agrave: 'À', euro: '€', laquo: '«', raquo: '»', hellip: '…', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“',
+  copy: '©', deg: '°', middot: '·', bull: '•' };
 const decode = s => String(s || '')
   .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
   .replace(/<[^>]+>/g, '')
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&(nbsp|egrave|eacute|agrave|aacute|igrave|iacute|ograve|oacute|ugrave|uacute|Egrave|Eacute|Agrave|euro|laquo|raquo|hellip|ndash|mdash|rsquo|lsquo|rdquo|ldquo|copy|deg|middot|bull);/g, (_, n) => ENT[n])
   .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
   .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const tag = (x, t) => { const m = x.match(new RegExp(`<${t}(?:\\s[^>]*)?>([\\s\\S]*?)</${t}>`, 'i')); return m ? m[1] : ''; };
@@ -820,6 +824,255 @@ H.ical = async w => {
   return { events: tutti.slice(0, w.opts._full ? 400 : 60) };
 };
 H.calendar = H.ical;                     // il widget Calendario usa lo stesso lettore
+
+/* ============================================================
+   Mail (IMAP)
+   Un widget = una casella. Il server si collega in sola lettura
+   (EXAMINE: non segna nulla come letto), prende le ultime N mail con
+   mittente, oggetto, data, stato letto/non letto e un'anteprima del testo.
+   Nessuna libreria: IMAP e' un protocollo a righe, basta un piccolo parser.
+   ============================================================ */
+const net    = require('net');
+const tlsMod = require('tls');
+
+/* connessione IMAP minima: comandi con etichetta, risposte con "letterali" {n} */
+function imapOpen(o){
+  return new Promise((resolve, reject) => {
+    let sock, buf = Buffer.alloc(0), wait = null, tagN = 0, greet = true, chiuso = false;
+    const fail = e => { if(chiuso) return; chiuso = true; try{ sock.destroy(); }catch(x){}; if(wait) wait.reject(e); else reject(e); };
+    const lines = [];                       // righe logiche della risposta in corso
+    let cur = null;                         // { text, lits:[Buffer] }
+    const pump = () => {
+      for(;;){
+        if(cur && cur.need){                 // sto leggendo un letterale
+          if(buf.length < cur.need) return;
+          cur.lits.push(buf.subarray(0, cur.need));
+          cur.text += '\u0000' + (cur.lits.length - 1) + '\u0000';
+          buf = buf.subarray(cur.need); cur.need = 0;
+          continue;
+        }
+        const i = buf.indexOf('\r\n');
+        if(i < 0){ if(buf.length > 4e6) fail(new Error('risposta IMAP troppo lunga')); return; }
+        const piece = buf.subarray(0, i).toString('utf8');
+        buf = buf.subarray(i + 2);
+        if(!cur) cur = { text: '', lits: [], need: 0 };
+        const m = piece.match(/\{(\d+)\+?\}$/);
+        if(m){ cur.text += piece.slice(0, -m[0].length); cur.need = +m[1]; if(cur.need === 0){ cur.lits.push(Buffer.alloc(0)); cur.text += '\u0000' + (cur.lits.length - 1) + '\u0000'; } continue; }
+        cur.text += piece;
+        const line = cur; cur = null;
+        if(greet){
+          greet = false;
+          if(/^\* (OK|PREAUTH)/i.test(line.text)) resolve(api);
+          else fail(new Error('il server non e\' un server IMAP (' + line.text.slice(0, 60) + ')'));
+          continue;
+        }
+        if(!wait) continue;
+        if(line.text.startsWith(wait.tag + ' ')){
+          const w = wait; wait = null;
+          const st = line.text.slice(w.tag.length + 1);
+          if(/^OK/i.test(st)) w.resolve(lines.splice(0));
+          else{ lines.length = 0; const e = new Error(st.replace(/^(NO|BAD)\s*/i, '').replace(/^\[[^\]]*\]\s*/, '') || st); e.imap = st; w.reject(e); }
+        }else lines.push(line);
+      }
+    };
+    const api = {
+      cmd(c){
+        return new Promise((res, rej) => {
+          const t = 'A' + (++tagN);
+          wait = { tag: t, resolve: res, reject: rej };
+          sock.write(t + ' ' + c + '\r\n');
+        });
+      },
+      upgrade(){                              // STARTTLS
+        return new Promise((res, rej) => {
+          sock.removeAllListeners('data');
+          const s2 = tlsMod.connect({ socket: sock, servername: net.isIP(o.host) ? undefined : o.host, rejectUnauthorized: !o.insecure }, () => { sock = s2; attach(); res(); });
+          s2.on('error', rej);
+        });
+      },
+      close(){ chiuso = true; try{ sock.write('Z LOGOUT\r\n'); }catch(e){} setTimeout(() => { try{ sock.destroy(); }catch(e){} }, 300); }
+    };
+    const attach = () => {
+      sock.on('data', d => { buf = Buffer.concat([buf, d]); try{ pump(); }catch(e){ fail(e); } });
+      sock.on('error', e => fail(new Error(nicer(e).replace(' HTTPS', '').replace('"Ignora il certificato"', '"Ignora il certificato"'))));
+      sock.on('close', () => fail(new Error('il server IMAP ha chiuso la connessione')));
+    };
+    const opt = { host: o.host, port: o.port, timeout: o.timeout };
+    sock = o.security === 'ssl'
+      ? tlsMod.connect({ ...opt, servername: net.isIP(o.host) ? undefined : o.host, rejectUnauthorized: !o.insecure })
+      : net.connect(opt);
+    sock.setTimeout(o.timeout, () => fail(new Error('nessuna risposta dal server IMAP (tempo scaduto)')));
+    attach();
+  });
+}
+
+/* parser delle risposte IMAP: atomi, "stringhe", letterali, (liste), NIL */
+function imapParse(text, lits){
+  let i = 0;
+  const ws = () => { while(text[i] === ' ') i++; };
+  const val = () => {
+    ws();
+    const c = text[i];
+    if(c === '('){ i++; const out = []; for(;;){ ws(); if(text[i] === ')'){ i++; return out; } if(i >= text.length) return out; out.push(val()); } }
+    if(c === '"'){
+      i++; let s = '';
+      while(i < text.length && text[i] !== '"'){ if(text[i] === '\\') i++; s += text[i++]; }
+      i++; return s;
+    }
+    if(c === '\u0000'){ const j = text.indexOf('\u0000', i + 1); const n = +text.slice(i + 1, j); i = j + 1; return lits[n]; }
+    let s = '';
+    // gli atomi possono contenere [..] (BODY[TEXT]<0>) : li tengo insieme
+    while(i < text.length && !/[ ()]/.test(text[i])){
+      if(text[i] === '['){ const j = text.indexOf(']', i); s += text.slice(i, j + 1); i = j + 1; continue; }
+      s += text[i++];
+    }
+    return s.toUpperCase() === 'NIL' ? null : s;
+  };
+  const out = [];
+  while(i < text.length){ const before = i; out.push(val()); if(i === before) i++; }
+  return out;
+}
+const asStr = v => v == null ? '' : Buffer.isBuffer(v) ? v.toString('utf8') : String(v);
+const imapQ = s => '"' + String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+
+/* =?utf-8?B?...?=  e  =?iso-8859-1?Q?...?= */
+function charsetDecode(bytes, cs){
+  cs = String(cs || 'utf-8').toLowerCase().replace(/^(x-|cp)/, m => m === 'cp' ? 'windows-' : '');
+  if(cs === 'us-ascii' || cs === 'ascii') cs = 'utf-8';
+  try{ return new TextDecoder(cs).decode(bytes); }catch(e){ return Buffer.from(bytes).toString('latin1'); }
+}
+function mimeWords(s){
+  return String(s || '').replace(/\?=\s+=\?/g, '?==?').replace(/=\?([^?]+)\?([BbQq])\?([^?]*)\?=/g, (_, cs, enc, t) => {
+    const bytes = /b/i.test(enc) ? Buffer.from(t, 'base64')
+      : Buffer.from(t.replace(/_/g, ' ').replace(/=([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))), 'latin1');
+    return charsetDecode(bytes, cs.split('*')[0]);
+  });
+}
+function qpDecode(s){
+  return Buffer.from(String(s).replace(/=\r?\n/g, '').replace(/=([0-9A-Fa-f]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))), 'latin1');
+}
+const stripHtml = h => decode(String(h)
+  .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, ' ')
+  .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>/gi, ' ')
+  .replace(/<[^>]+>/g, ' '));
+
+/* anteprima del testo dal primo pezzo del corpo (anche multipart) */
+function mailPreview(raw, topType){
+  if(!raw || !raw.length) return '';
+  let s = raw.toString('latin1');
+  let headers = '', body = s;
+  const bnd = (topType.match(/boundary="?([^";\s]+)"?/i) || [])[1] || (s.match(/^--([^\r\n]{6,})\r?\n/) || [])[1];
+  if(bnd){
+    // il primo pezzo testo (meglio text/plain), anche dentro un multipart annidato
+    const parti = s.split('--' + bnd).slice(1);
+    let scelta = null;
+    for(const p of parti){
+      const k = p.search(/\r?\n\r?\n/);
+      if(k < 0) continue;
+      const h = p.slice(0, k), b = p.slice(k).replace(/^\r?\n\r?\n/, '');
+      if(/content-type:\s*multipart\//i.test(h)){ const x = mailPreview(Buffer.from(b, 'latin1'), h); if(x) return x; continue; }
+      if(/content-type:\s*text\/plain/i.test(h) || (!/content-type/i.test(h) && !scelta)){ scelta = [h, b]; break; }
+      if(/content-type:\s*text\/html/i.test(h) && !scelta) scelta = [h, b];
+    }
+    if(!scelta) return '';
+    [headers, body] = scelta;
+  }else headers = topType;
+  const enc = (headers.match(/content-transfer-encoding:\s*([\w-]+)/i) || [])[1] || '';
+  const cs = (headers.match(/charset="?([^";\s]+)"?/i) || [])[1] || 'utf-8';
+  let bytes;
+  if(/base64/i.test(enc)){ const clean = body.replace(/[^A-Za-z0-9+/=]/g, ''); bytes = Buffer.from(clean.slice(0, clean.length - clean.length % 4), 'base64'); }
+  else if(/quoted/i.test(enc)) bytes = qpDecode(body);
+  else bytes = Buffer.from(body, 'latin1');
+  let t = charsetDecode(bytes, cs);
+  if(/text\/html/i.test(headers) || /^\s*<(!doctype|html|div|table|p)\b/i.test(t)) t = stripHtml(t);
+  return t.replace(/^>.*$/gm, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+}
+
+const MAIL_PRESET = {                 // impostazioni note: chi sceglie il provider non deve sapere host e porta
+  gmail:   { host: 'imap.gmail.com', web: 'https://mail.google.com/' },
+  outlook: { host: 'outlook.office365.com', web: 'https://outlook.live.com/mail/' },
+  icloud:  { host: 'imap.mail.me.com', web: 'https://www.icloud.com/mail' },
+  yahoo:   { host: 'imap.mail.yahoo.com', web: 'https://mail.yahoo.com/' },
+  libero:  { host: 'imapmail.libero.it', web: 'https://mail1.libero.it/' },
+  gmx:     { host: 'imap.gmx.com', web: 'https://www.gmx.com/' },
+  aruba:   { host: 'imaps.aruba.it', web: 'https://webmail.aruba.it/' },
+  tim:     { host: 'imap.tim.it', web: 'https://mail.tim.it/' }
+};
+
+H.mail = async w => {
+  const o = w.opts || {};
+  const pre = MAIL_PRESET[o.provider] || {};
+  const host = String(o.host || pre.host || '').trim().replace(/^imaps?:\/\//i, '').replace(/\/.*$/, '');
+  const user = String(o.username || '').trim();
+  const pass = sec(w, 'password');
+  if(!host) throw new Error('scegli il provider o scrivi il server IMAP');
+  if(!user || !pass) throw new Error('mancano utente e password della casella');
+  const [h, p] = host.split(/:(?=\d+$)/);
+  const security = o.security || 'ssl';
+  const port = +o.port || +p || (security === 'ssl' ? 993 : 143);
+  const conn = await imapOpen({ host: h, port, security, insecure: !!o.insecure, timeout: 15000 });
+  try{
+    if(security === 'starttls'){ await conn.cmd('STARTTLS'); await conn.upgrade(); }
+    try{ await conn.cmd('LOGIN ' + imapQ(user) + ' ' + imapQ(pass)); }
+    catch(e){
+      const gm = /gmail|google/i.test(h), ms = /outlook|office365|hotmail/i.test(h);
+      throw new Error('accesso rifiutato (' + e.message.slice(0, 80) + '). ' +
+        (gm ? 'Con Gmail serve una "password per le app" (account Google → Sicurezza → Verifica in due passaggi → Password per le app) e IMAP attivo.'
+          : ms ? 'Outlook/Hotmail non accetta piu\' la password normale via IMAP per molti account: serve una password per le app.'
+          : 'Controlla utente e password; molti provider vogliono una "password per le app".'));
+    }
+    const box = String(o.mailbox || 'INBOX').trim() || 'INBOX';
+    let unseen = null;
+    try{
+      const st = await conn.cmd('STATUS ' + imapQ(box) + ' (MESSAGES UNSEEN)');
+      const m = st.map(l => l.text).join(' ').match(/UNSEEN (\d+)/i);
+      if(m) unseen = +m[1];
+    }catch(e){}
+    const ex = await conn.cmd('EXAMINE ' + imapQ(box));
+    const tot = +(((ex.map(l => l.text).join('\n')).match(/^\* (\d+) EXISTS/im) || [])[1] || 0);
+    const n = w.opts._full ? 40 : Math.max(1, Math.min(15, +o.limit || 5));
+    const mails = [];
+    if(tot > 0){
+      const from = Math.max(1, tot - n + 1);
+      const res = await conn.cmd(`FETCH ${from}:${tot} (UID FLAGS INTERNALDATE ENVELOPE BODY.PEEK[HEADER.FIELDS (CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.6000>)`);
+      res.forEach(l => {
+        const m = l.text.match(/^\* (\d+) FETCH /i);
+        if(!m) return;
+        const parts = imapParse(l.text.slice(m[0].length), l.lits)[0];
+        if(!Array.isArray(parts)) return;
+        const kv = {};
+        for(let i = 0; i + 1 < parts.length; i += 2) kv[String(parts[i]).toUpperCase().replace(/<\d+>$/, '')] = parts[i + 1];
+        const env = kv.ENVELOPE || [];
+        const addr = a => Array.isArray(a) && Array.isArray(a[0]) ? { name: mimeWords(asStr(a[0][0])), email: asStr(a[0][2]) + (a[0][3] ? '@' + asStr(a[0][3]) : '') } : { name: '', email: '' };
+        const da = addr(env[2]);
+        const flags = (kv.FLAGS || []).map(x => String(x).toLowerCase());
+        const hdrKey = Object.keys(kv).find(k => k.startsWith('BODY[HEADER'));
+        const ct = asStr(hdrKey && kv[hdrKey]).replace(/\r?\n\s+/g, ' ');
+        const t = Date.parse(asStr(kv.INTERNALDATE)) || Date.parse(asStr(env[0])) || 0;
+        let preview = '';
+        try{ preview = mailPreview(kv['BODY[TEXT]'], ct); }catch(e){}
+        mails.push({
+          seq: +m[1], uid: +kv.UID || 0, time: t,
+          subject: mimeWords(asStr(env[1])).replace(/\s+/g, ' ').trim() || '(senza oggetto)',
+          from: da.name || da.email, email: da.email,
+          unread: !flags.includes('\\seen'), flagged: flags.includes('\\flagged'),
+          attach: /multipart\/(mixed|related)/i.test(ct),
+          preview, msgid: asStr(env[9]).replace(/^<|>$/g, '')
+        });
+      });
+    }
+    mails.sort((a, b) => b.time - a.time);
+    const web = safeWeb(o.web) || pre.web || '';
+    const gmail = /gmail\.com$/i.test(h);
+    mails.forEach(x => {
+      x.link = gmail && x.msgid ? 'https://mail.google.com/mail/u/' + encodeURIComponent(user) + '/#search/rfc822msgid%3A' + encodeURIComponent(x.msgid) : web;
+      delete x.msgid; delete x.seq;
+    });
+    if(unseen == null) unseen = mails.filter(x => x.unread).length;
+    return { account: w.title || o.label || user, email: user, unseen, total: tot, web, mails };
+  }finally{ conn.close(); }
+};
+const safeWeb = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
 
 /* ============================================================
    Stato delle app e risorse del server

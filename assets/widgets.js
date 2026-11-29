@@ -191,6 +191,28 @@ WT.rss = {
   load: serverData, render: (el, w, r) => renderStats(el, w, r, 3)
 };
 
+WT.mail = {
+  name: 'Mail', cat: 'server', server: true, icon: { emoji: '✉️', bg: '#0a84ff' }, expandable: true, refresh: 180,
+  desc: 'Le ultime mail di una casella (IMAP, in sola lettura). Aggiungine uno per ogni casella: la pagina Mail le unisce.',
+  fields: [
+    { k: 'provider', label: 'Provider', type: 'select', def: 'gmail', opts: [['gmail', 'Gmail'], ['outlook', 'Outlook / Hotmail'], ['icloud', 'iCloud'], ['yahoo', 'Yahoo'],
+      ['libero', 'Libero'], ['aruba', 'Aruba'], ['tim', 'TIM'], ['gmx', 'GMX'], ['', 'Altro (scrivo io il server)']] },
+    { k: 'username', label: 'Indirizzo email (utente)', type: 'text', ph: 'nome@gmail.com', req: true },
+    { k: 'password', label: 'Password per le app', type: 'secret', req: true,
+      help: 'Quasi tutti i provider vogliono una "password per le app" al posto di quella normale (Gmail: account Google → Sicurezza → Verifica in due passaggi → Password per le app). Resta sul server, non nel browser. La casella e\' letta in sola lettura: nulla viene segnato come letto.' },
+    { k: 'host', label: 'Server IMAP (solo per "Altro")', type: 'text', ph: 'imap.tuodominio.it' },
+    { k: 'security', label: 'Sicurezza', type: 'select', def: 'ssl', opts: [['ssl', 'SSL/TLS (porta 993)'], ['starttls', 'STARTTLS (porta 143)'], ['none', 'Nessuna (solo rete di casa)']] },
+    { k: 'port', label: 'Porta (vuoto = predefinita)', type: 'number' },
+    { k: 'mailbox', label: 'Cartella', type: 'text', def: 'INBOX' },
+    { k: 'web', label: 'Webmail da aprire toccando una mail (facoltativo)', type: 'url', ph: 'https://webmail.tuodominio.it',
+      help: 'Per i provider dell\'elenco c\'e\' gia\'. Con Gmail si apre direttamente la mail toccata.' },
+    { k: 'limit', label: 'Quante mail nella colonna', type: 'number', def: 5 },
+    { k: 'inColumn', label: 'Mostra anche nella colonna dei widget', type: 'check', def: true },
+    F_TLS
+  ],
+  load: serverData, render: renderMail
+};
+
 /* ---- integrazioni con le app self-hosted (tutte tramite il server) ---- */
 const INTEG = [
   ['jellyfin', 'Jellyfin', 'Cosa si sta guardando, film e serie in libreria', 'jellyfin',
@@ -332,7 +354,8 @@ function renderToday(){
   if(a && box.contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName)) return;
   todaySig = sig;
   box.innerHTML = '';
-  state.widgets.forEach(w => { if(WT[w.type]) box.appendChild(cardEl(w)); });
+  const inCol = w => WT[w.type] && !(w.opts && w.opts.inColumn === false);
+  state.widgets.forEach(w => { if(inCol(w)) box.appendChild(cardEl(w)); });
   if(!state.widgets.length){
     const e = document.createElement('div');
     e.className = 'wempty';
@@ -340,7 +363,7 @@ function renderToday(){
     e.querySelector('button').addEventListener('click', openGallery);
     box.appendChild(e);
   }
-  state.widgets.forEach(w => { if(WT[w.type]){ paintWidget(w); wLoad(w); } });
+  state.widgets.forEach(w => { if(inCol(w)){ paintWidget(w); wLoad(w); } });
 }
 
 function cardEl(w){
@@ -1033,7 +1056,7 @@ function renderSystem(el, w, r){
    del primo widget Calendario e del primo widget Notizie (RSS) della
    colonna, chiesti al server nella versione estesa (?full=1).
    ============================================================ */
-const extraPages = () => [state.ui.pageCal && 'calendar', state.ui.pageRss && 'rss'].filter(Boolean);
+const extraPages = () => [state.ui.pageCal && 'calendar', state.ui.pageMail && 'mail', state.ui.pageRss && 'rss'].filter(Boolean);
 const pageWidget = kind => state.widgets.find(w => w.type === kind);
 let calOffset = 0, calPick = null;            // mese mostrato (0 = corrente), giorno scelto
 
@@ -1048,6 +1071,7 @@ function appendExtraPages(wrap){
   });
 }
 async function pLoad(kind, force){
+  if(kind === 'mail') return mailLoadAll(force);
   const w = pageWidget(kind);
   if(!w || !store.remote) return;
   if(kind === 'calendar' && !(w.secret && w.secret.urls)) return;
@@ -1069,13 +1093,16 @@ async function pLoad(kind, force){
 function paintPage(kind){
   const pg = document.querySelector(`.wpage[data-kind="${kind}"] .wpage-in`);
   if(!pg) return;
+  // le pagine con intestazione fissa scorrono dentro .wp-body
+  const scroller = () => pg.querySelector('.wp-body') || pg;
+  const scroll = scroller().scrollTop;
+  if(kind === 'mail'){ renderMailPage(pg); scroller().scrollTop = scroll; return; }
   const w = pageWidget(kind);
   const r = w ? (WR.get('full:' + w.id) || {}) : {};
   if(w && !r.t && !r.busy) setTimeout(() => pLoad(kind), 0);
-  const scroll = pg.scrollTop;
   if(kind === 'calendar') renderCalPage(pg, w, r);
   else renderNewsPage(pg, w, r);
-  pg.scrollTop = scroll;
+  scroller().scrollTop = scroll;
 }
 function pageHead(title, sub, w, extra = ''){
   return `<div class="wp-head"><div class="wp-title"><h2>${esc(title)}</h2>${sub ? `<span>${sub}</span>` : ''}</div>
@@ -1182,6 +1209,169 @@ function renderCalPage(el, w, r){
   }));
 }
 
+
+/* ---- Mail: card nella colonna e pagina con tutte le caselle ---- */
+const MAIL_COL = ['#0a84ff', '#ff9f0a', '#30d158', '#bf5af2', '#ff375f', '#64d2ff', '#ffd60a'];
+const mailWidgets = () => state.widgets.filter(w => w.type === 'mail');
+const mailColor = w => MAIL_COL[Math.max(0, mailWidgets().indexOf(w)) % MAIL_COL.length];
+/* colore stabile per mittente (l'avatar con l'iniziale) */
+function tint(s){
+  let h = 0;
+  for(const c of String(s || '')) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return `hsl(${h % 360} 55% 46%)`;
+}
+const initial = s => (String(s || '?').replace(/^[^\p{L}\p{N}]+/u, '')[0] || '?').toUpperCase();
+function mailTime(t){
+  if(!t) return '';
+  const d = new Date(t), oggi = new Date();
+  if(sameDay(d, oggi)) return hhmm(d);
+  if(sameDay(d, new Date(Date.now() - 864e5))) return 'Ieri';
+  if(Date.now() - t < 6 * 864e5) return d.toLocaleDateString('it-IT', { weekday: 'short' });
+  return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+}
+
+function renderMail(el, w, r){
+  const d = r.data;
+  if(!d){ el.innerHTML = hint('Caricamento...'); return; }
+  const n = Math.max(1, Math.min(15, +w.opts.limit || 5));
+  const lst = d.mails.slice(0, w.expanded ? n * 2 : n);
+  el.innerHTML = `<div class="wm-top"><b>${d.unseen}</b><span>${d.unseen === 1 ? 'non letta' : 'non lette'}</span><em>${esc(d.email)}</em></div>` +
+    (lst.length ? '<div class="wm-list">' + lst.map(m => `<a class="wm-row${m.unread ? ' unread' : ''}" ${safeUrl(m.link) ? `href="${esc(m.link)}" target="_blank" rel="noopener noreferrer"` : ''}>
+      <div class="wm-l1"><b>${esc(m.from)}</b><time>${esc(mailTime(m.time))}</time></div>
+      <div class="wm-l2">${esc(m.subject)}</div>${w.expanded && m.preview ? `<div class="wm-l3">${esc(m.preview)}</div>` : ''}</a>`).join('') + '</div>'
+      : hint('Nessuna mail in questa cartella'));
+}
+
+let mailAcct = '';                       // casella scelta nella pagina ('' = tutte)
+async function mailLoadAll(force){
+  if(!store.remote) return;
+  await Promise.all(mailWidgets().map(async w => {
+    const key = 'full:' + w.id;
+    let r = WR.get(key);
+    if(!r){ r = {}; WR.set(key, r); }
+    if(r.busy || (!force && r.t && Date.now() - r.t < 180e3)) return;
+    r.busy = true;
+    if(force) paintPage('mail');
+    try{
+      const res = await fetch(API + 'widget/' + encodeURIComponent(w.id) + '?full=1', { cache: 'no-store' });
+      const j = await res.json();
+      if(!j.ok) throw new Error(j.error || 'errore');
+      r.data = j.data; r.error = null;
+      // la card nella colonna puo' usare gli stessi dati
+      const c = WR.get(w.id);
+      if(!c || !c.data){ WR.set(w.id, { data: j.data, t: Date.now() }); paintWidget(w); }
+    }catch(e){ r.error = e.message || String(e); }
+    r.t = Date.now(); r.busy = false;
+  }));
+  paintPage('mail');
+}
+
+function renderMailPage(el){
+  const ws = mailWidgets();
+  if(!ws.some(w => w.id === mailAcct)) mailAcct = '';
+  const rs = ws.map(w => ({ w, r: WR.get('full:' + w.id) || {} }));
+  if(ws.length && store.remote && rs.some(x => !x.r.t && !x.r.busy)) setTimeout(() => mailLoadAll(), 0);
+  const busy = rs.some(x => x.r.busy);
+  const unreadOnly = !!state.ui.mailUnread;
+  const multi = ws.length > 1;
+
+  // tutte le mail delle caselle scelte, dalla piu' recente
+  let mails = [];
+  rs.forEach(({ w, r }) => {
+    if(mailAcct && w.id !== mailAcct) return;
+    ((r.data && r.data.mails) || []).forEach(m => mails.push({ ...m, w }));
+  });
+  mails.sort((a, b) => b.time - a.time);
+  const totUnread = rs.reduce((n, x) => n + ((x.r.data && x.r.data.unseen) || 0), 0);
+  if(unreadOnly) mails = mails.filter(m => m.unread);
+
+  const sel = mailAcct ? rs.find(x => x.w.id === mailAcct) : null;
+  const sub = ws.length ? (totUnread ? `${totUnread} non ${totUnread === 1 ? 'letta' : 'lette'}` : 'Tutto letto') +
+    (rs.some(x => x.r.t) ? ' · aggiornato alle ' + esc(hhmm(new Date(Math.max(...rs.map(x => x.r.t || 0))))) : '') : '';
+  const seg = ws.length ? `<div class="wp-seg txt" role="tablist" aria-label="Filtro">
+      <button class="${unreadOnly ? '' : 'on'}" data-unread="0"><span>Tutte</span></button>
+      <button class="${unreadOnly ? 'on' : ''}" data-unread="1"><span>Non lette</span></button></div>` : '';
+  const tools = `${seg}${ws.length ? `<button class="wp-btn${busy ? ' spin' : ''}" data-act="mreload" title="Aggiorna" aria-label="Aggiorna">&#8635;</button>` : ''}
+      <button class="wp-btn" data-act="madd" title="Aggiungi una casella" aria-label="Aggiungi una casella">+</button>
+      ${ws.length ? `<button class="wp-btn" data-act="medit" title="Impostazioni della casella" aria-label="Impostazioni">&#9881;</button>` : ''}`;
+  let top = `<div class="wp-head"><div class="wp-title"><h2>Mail</h2>${sub ? `<span>${sub}</span>` : ''}</div><div class="wp-tools">${tools}</div></div>`;
+
+  // caselle: barra laterale sugli schermi larghi, schede in alto sul telefono
+  let side = '';
+  if(multi){
+    side = '<nav class="ml-accts">' + [{ id: '', name: 'Tutte le caselle', n: totUnread, col: '#8e8e93' }].concat(rs.map(({ w, r }) => ({
+      id: w.id, name: wName(w) === 'Mail' ? ((r.data && r.data.email) || w.opts.username || 'Casella') : wName(w),
+      n: (r.data && r.data.unseen) || 0, col: mailColor(w), err: r.error && !r.data
+    }))).map(a => `<button class="${a.id === mailAcct ? 'on' : ''}" data-acct="${esc(a.id)}" style="--c:${a.col}"><i></i><span>${esc(a.name)}</span>${a.err ? '<em class="err" title="Errore">!</em>' : a.n ? `<em>${a.n}</em>` : ''}</button>`).join('') + '</nav>';
+  }
+
+  // avvisi
+  let note = '';
+  if(!store.remote) note = '<div class="wp-note">La posta arriva dal server del container.</div>';
+  else if(!ws.length) note = `<div class="wp-cta"><span>Collega una o piu' caselle (Gmail, Outlook, iCloud, il tuo server...): la dashboard le legge in sola lettura.</span><button class="wp-btn big" data-act="madd">Aggiungi una casella</button></div>`;
+  rs.forEach(({ w, r }) => {
+    if(r.error && (!mailAcct || w.id === mailAcct))
+      note += `<div class="wp-note warn"><b>${esc(wName(w) === 'Mail' ? (w.opts.username || 'Casella') : wName(w))}:</b> ${esc(r.error)} <button class="wp-link" data-fix="${esc(w.id)}">Impostazioni</button></div>`;
+  });
+
+  let body = '';
+  if(ws.length && store.remote){
+    if(!mails.length){
+      const loading = rs.some(x => !x.r.t || x.r.busy) && !rs.some(x => x.r.data);
+      body = loading ? '<div class="wload"><i></i><i></i><i></i></div>'
+        : `<div class="ml-empty"><b>${unreadOnly ? 'Nessuna mail da leggere' : 'Nessuna mail'}</b><span>${unreadOnly ? 'Hai letto tutto.' : ''}</span></div>`;
+    }else{
+      let gruppo = '';
+      body = '<div class="ml-list">';
+      mails.forEach(m => {
+        const g = timeBucket(m.time);
+        if(g !== gruppo){ body += `${gruppo ? '</div>' : ''}<h3 class="nl-h">${esc(g)}</h3><div class="nl-box">`; gruppo = g; }
+        const l = safeUrl(m.link);
+        body += `<a class="ml-row${m.unread ? ' unread' : ''}" ${l ? `href="${esc(l)}" target="_blank" rel="noopener noreferrer"` : ''} title="${esc(m.email)}">
+          <span class="ml-dot"></span>
+          <span class="ml-av" style="background:${tint(m.email || m.from)}">${esc(initial(m.from))}</span>
+          <div class="ml-tx"><div class="ml-l1"><b>${esc(m.from)}</b>${m.flagged ? '<i class="ml-flag" title="Contrassegnata">⚑</i>' : ''}${m.attach ? '<i class="ml-att" title="Allegati">📎</i>' : ''}<time>${esc(mailTime(m.time))}</time></div>
+            <div class="ml-l2">${esc(m.subject)}</div>${m.preview ? `<div class="ml-l3">${esc(m.preview)}</div>` : ''}
+            ${multi && !mailAcct ? `<span class="ml-acct" style="--c:${mailColor(m.w)}">${esc(wName(m.w) === 'Mail' ? m.w.opts.username : wName(m.w))}</span>` : ''}</div></a>`;
+      });
+      body += (gruppo ? '</div>' : '') + '</div>';
+    }
+  }
+
+  el.classList.add('split');
+  el.innerHTML = `<div class="wp-top">${top}${multi ? side.replace('ml-accts', 'ml-accts chips') : ''}${note}</div>
+    <div class="wp-body"><div class="ml-wrap${multi ? ' with-side' : ''}">${multi ? side : ''}<div class="ml-main">${body}</div></div></div>`;
+
+  // eventi
+  el.querySelectorAll('[data-unread]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); state.ui.mailUnread = b.dataset.unread === '1'; save(); paintPage('mail');
+  }));
+  el.querySelectorAll('[data-acct]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); mailAcct = b.dataset.acct; const sc = el.querySelector('.wp-body'); paintPage('mail'); if(sc) el.querySelector('.wp-body').scrollTop = 0;
+  }));
+  el.querySelectorAll('[data-fix]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); const w = ws.find(x => x.id === b.dataset.fix); if(w) openWidgetEditor(w);
+  }));
+  el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const a = b.dataset.act;
+    if(a === 'mreload') mailLoadAll(true);
+    if(a === 'madd'){
+      const nw = { id: uid(), type: 'mail', expanded: false, opts: {}, secret: {} };
+      WT.mail.fields.forEach(f => { if(f.def !== undefined) nw.opts[f.k] = f.def; });
+      if(ws.length) nw.opts.inColumn = false;          // dalla seconda casella in poi: solo nella pagina
+      openWidgetEditor(nw, { isNew: true });
+    }
+    if(a === 'medit'){
+      if(sel) return openWidgetEditor(sel.w);
+      if(ws.length === 1) return openWidgetEditor(ws[0]);
+      showMenu({ clientX: b.getBoundingClientRect().left, clientY: b.getBoundingClientRect().bottom + 6 },
+        [['head', 'Impostazioni della casella']].concat(ws.map(w => [wName(w) === 'Mail' ? (w.opts.username || 'Casella') : wName(w), () => openWidgetEditor(w)])));
+    }
+  }));
+  el.querySelector('.wp-title h2').addEventListener('click', () => { const sc = el.querySelector('.wp-body'); if(sc) sc.scrollTo({ top: 0, behavior: 'smooth' }); });
+}
+
 /* ---- notizie: quattro viste a scelta ---- */
 const NEWS_VIEWS = [
   ['mag',   'Rivista', '<rect x="3" y="4" width="18" height="7" rx="1.5"/><path d="M3 15h8M3 19h8M14 15h7M14 19h7"/>'],
@@ -1238,12 +1428,15 @@ function renderNewsPage(el, w, r){
   const sub = all.length ? `${list.length} articoli${r.t ? ' · aggiornato alle ' + esc(hhmm(new Date(r.t))) : ''}` : '';
   const seg = all.length ? '<div class="wp-seg" role="tablist" aria-label="Vista">' + NEWS_VIEWS.map(([id, nome, svg]) =>
     `<button class="${id === view ? 'on' : ''}" data-view="${id}" title="${nome}" aria-label="${nome}" role="tab" aria-selected="${id === view}"><svg viewBox="0 0 24 24">${svg}</svg><span>${nome}</span></button>`).join('') + '</div>' : '';
-  let h = pageHead('Notizie', sub, w, seg) + stato;
-  if(r.data && r.data.note) h += `<div class="wp-note warn">${esc(r.data.note)}</div>`;
+  // intestazione fissa: titolo, viste, fonti e avvisi. Sotto scorrono solo gli articoli.
+  let top = pageHead('Notizie', sub, w, seg) + stato;
+  if(r.data && r.data.note) top += `<div class="wp-note warn">${esc(r.data.note)}</div>`;
   if(fonti.length > 1){
-    h += '<div class="wp-chips">' + [''].concat(fonti).map(f =>
-      `<button class="${f === newsSrc ? 'on' : ''}" data-src="${esc(f)}">${esc(f || 'Tutte')}</button>`).join('') + '</div>';
+    const conta = f => all.filter(x => shortSource(x.fonte) === f).length;
+    top += '<div class="wp-chips">' + [''].concat(fonti).map(f =>
+      `<button class="${f === newsSrc ? 'on' : ''}" data-src="${esc(f)}"${f ? ` style="--c:${tint(f)}"` : ''}>${f ? '<i></i>' : ''}${esc(f || 'Tutte')}<em>${f ? conta(f) : all.length}</em></button>`).join('') + '</div>';
   }
+  let h = '';
 
   // pezzi comuni
   const fonteDi = x => fonti.length > 1 ? shortSource(x.fonte) : '';
@@ -1261,7 +1454,7 @@ function renderNewsPage(el, w, r){
           <div class="nm-tx"><span class="nm-kick">${meta(a) || 'In primo piano'}</span><b>${esc(a.title)}</b>${a.text ? `<p>${esc(a.text)}</p>` : ''}</div></a>`;
       if(spalla.length) h += '<div class="nm-side">' + spalla.map(x => `<a class="nm-s${read(x)}" ${href(x)}>${im(x, 'nm-thumb')}<div><span class="nm-kick">${meta(x)}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div></a>`).join('') + '</div>';
       h += '</div>';
-      if(altre.length) h += '<div class="nm-more">' + altre.map(x => `<a class="nm-m${read(x)}" ${href(x)}><span class="nm-kick">${meta(x)}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</a>`).join('') + '</div>';
+      if(altre.length) h += '<h3 class="nl-h">Altre notizie</h3><div class="nm-more">' + altre.map(x => `<a class="nm-m${read(x)}" ${href(x)}><div class="nm-mt"><span class="nm-kick">${meta(x)}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div>${im(x, 'nm-mthumb')}</a>`).join('') + '</div>';
     }
     else if(view === 'list'){
       // elenco raggruppato per ora, come un lettore di feed
@@ -1288,17 +1481,20 @@ function renderNewsPage(el, w, r){
       }).join('') + '</div>';
     }
   }
-  el.innerHTML = h;
+  el.classList.add('split');
+  el.innerHTML = `<div class="wp-top">${top}</div><div class="wp-body"><div class="nw nw-${view}">${h}</div></div>`;
   bindPage(el, 'rss', w);
+  const inCima = () => { const b = el.querySelector('.wp-body'); if(b) b.scrollTop = 0; };
   el.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
     state.ui.newsView = b.dataset.view; save();
-    el.scrollTop = 0; paintPage('rss');
+    paintPage('rss'); inCima();
   }));
   el.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', e => {
     e.stopPropagation();
-    newsSrc = b.dataset.src; el.scrollTop = 0; paintPage('rss');
+    newsSrc = b.dataset.src; paintPage('rss'); inCima();
   }));
+  el.querySelector('.wp-title h2').addEventListener('click', () => { const b = el.querySelector('.wp-body'); if(b) b.scrollTo({ top: 0, behavior: 'smooth' }); });
   el.querySelectorAll('a[data-l]').forEach(a => a.addEventListener('click', () => {
     if(Date.now() < swipeClickBlock) return;
     markNewsRead(a.dataset.l); a.classList.add('read');
@@ -1355,7 +1551,7 @@ function initWidgets(){
     tickToday();
     extraPages().forEach(k => pLoad(k));
     if(!state.ui.widgets) return;
-    state.widgets.forEach(w => { if(WT[w.type]) wLoad(w); });
+    state.widgets.forEach(w => { if(WT[w.type] && !(w.opts && w.opts.inColumn === false)) wLoad(w); });
   }, 5000);
   // un tocco che stava sfogliando le pagine non deve aprire un articolo
   $('#pages').addEventListener('click', e => {
