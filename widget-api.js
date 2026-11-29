@@ -714,6 +714,42 @@ function parseIcs(text, from, to, defTz){
   }
   return out;
 }
+/* Indirizzi di Nextcloud che aprono una pagina invece del file: li correggo.
+     .../remote.php/dav/calendars/UTENTE/CAL          -> ...?export
+     .../apps/calendar/p/CODICE  (o /embed/CODICE)    -> .../remote.php/dav/public-calendars/CODICE?export
+   L'indirizzo scritto dall'utente resta comunque l'ultimo tentativo. */
+function icsCandidates(u){
+  const out = [];
+  try{
+    const x = new URL(u);
+    const m = x.pathname.match(/^(.*?)(?:\/index\.php)?\/apps\/calendar\/(?:p|embed)\/([^/?#]+)/);
+    if(m) out.push(`${x.origin}${m[1]}/remote.php/dav/public-calendars/${m[2]}?export`);
+    if(/\/remote\.php\/dav\/(calendars|public-calendars)\//.test(x.pathname) && !x.searchParams.has('export')){
+      out.push(x.origin + x.pathname.replace(/\/+$/, '') + (x.search ? x.search + '&export' : '?export'));
+    }
+  }catch(e){}
+  out.push(u);
+  return [...new Set(out)];
+}
+async function fetchIcs(w, u){
+  const headers = { Accept: 'text/calendar, */*', ...basic(w.opts.username, sec(w, 'password')) };
+  let ultimo = null;
+  for(const url of icsCandidates(u)){
+    const r = await request(url, { ...tls(w), follow: true, max: 15e6, timeout: 12000, headers });
+    if(r.status === 401 || r.status === 403){
+      throw new Error(w.opts.username
+        ? 'il server del calendario rifiuta utente e password (' + r.status + '). Con Nextcloud usa una "password per le app", non quella di accesso.'
+        : 'il calendario e\' protetto (' + r.status + '): inserisci utente e password nelle impostazioni del widget, oppure usa un link pubblico di condivisione.');
+    }
+    if(r.status < 400 && /BEGIN:VCALENDAR/.test(r.text.slice(0, 4000))) return r.text;
+    ultimo = r;
+  }
+  check(ultimo);
+  const titolo = decode(tag(ultimo.text, 'title')).slice(0, 80);
+  throw new Error('a quell\'indirizzo non c\'e\' un file iCal: e\' arrivata una pagina web' + (titolo ? ' ("' + titolo + '")' : '') +
+    '. Serve il link di esportazione/iscrizione: in Nextcloud, nel calendario ⋯ → "Copia link di iscrizione", oppure ' +
+    'https://tuo-cloud/remote.php/dav/calendars/UTENTE/NOME?export.');
+}
 H.ical = async w => {
   const urls = String(sec(w, 'urls') || '').split('\n').map(s => s.trim().replace(/^webcal:/i, 'https:')).filter(Boolean).slice(0, 6);
   if(!urls.length) throw new Error('aggiungi l\'indirizzo iCal del calendario');
@@ -725,18 +761,8 @@ H.ical = async w => {
   const tz = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const tutti = [];
   await Promise.all(urls.map(async (u, i) => {
-    const r = await request(u, { ...tls(w), follow: true, max: 15e6, timeout: 12000,
-      headers: { Accept: 'text/calendar, */*', ...basic(w.opts.username, sec(w, 'password')) } });
-    if(r.status === 401 || r.status === 403){
-      throw new Error(w.opts.username
-        ? 'il server del calendario rifiuta utente e password (' + r.status + '). Con Nextcloud usa una "password per le app", non quella di accesso.'
-        : 'il calendario e\' protetto (' + r.status + '): inserisci utente e password nelle impostazioni del widget, oppure usa un link pubblico di condivisione.');
-    }
-    check(r);
-    if(!/BEGIN:VCALENDAR/.test(r.text.slice(0, 2000))){
-      throw new Error('a quell\'indirizzo non c\'e\' un calendario iCal (e\' arrivata una pagina web: forse il link della pagina invece di quello di esportazione).');
-    }
-    parseIcs(r.text, from, to, tz).forEach(e => tutti.push({ ...e, cal: i }));
+    const testo = await fetchIcs(w, u);
+    parseIcs(testo, from, to, tz).forEach(e => tutti.push({ ...e, cal: i }));
   }));
   tutti.sort((a, b) => a.start - b.start);
   return { events: tutti.slice(0, w.opts._full ? 400 : 60) };
