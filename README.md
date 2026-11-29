@@ -128,7 +128,14 @@ Dopo le pagine delle app, scorrendo, ci sono due pagine a tutto schermo:
 
 - **Calendario**: il mese intero con gli impegni scritti dentro i giorni, le frecce per
   cambiare mese e la colonna dei **prossimi eventi**; toccando un giorno si vedono i suoi.
-- **Notizie**: gli articoli dei feed RSS a schede, con immagine e anteprima del testo.
+- **Notizie**: gli articoli dei feed RSS, con quattro viste a scelta dal selettore in alto:
+  **Rivista** (apertura in evidenza, notizie di spalla, poi il resto), **Elenco** (raggruppato
+  per ora, con miniature), **Schede** (colonne ad altezza libera) e **Titoli** (solo titoli e
+  orario, fitti). Con piu' feed compaiono i filtri per fonte; gli articoli gia' aperti restano
+  piu' tenui (lo ricorda il browser).
+
+Se il calendario o i feed stanno su un tuo server con un certificato autofirmato, attiva
+"Ignora il certificato HTTPS" nelle impostazioni del widget.
 
 Usano i dati del primo widget *Calendario* e del primo widget *Notizie (RSS)* (servono quindi
 il container e i rispettivi indirizzi), ma in versione estesa: due mesi di impegni e fino a 60

@@ -79,7 +79,8 @@ WT.calendar = {
     { k: 'urls', label: 'Indirizzi iCal, uno per riga (facoltativo, serve il container)', type: 'secretarea',
       ph: 'https://calendar.google.com/calendar/ical/.../basic.ics',
       help: 'Google Calendar: Impostazioni → il tuo calendario → "Indirizzo segreto in formato iCal". iCloud: condividi il calendario come "Calendario pubblico". Restano sul server, non nel browser.' },
-    { k: 'days', label: 'Giorni di impegni da mostrare', type: 'number', def: 14 }
+    { k: 'days', label: 'Giorni di impegni da mostrare', type: 'number', def: 14 },
+    { ...F_TLS, help: 'Serve per un calendario sul tuo server (Nextcloud, Radicale...) con un certificato autofirmato.' }
   ],
   load: async w => (store.remote && w.secret && w.secret.urls) ? serverData(w) : null,
   render: renderCalendar
@@ -179,7 +180,8 @@ WT.rss = {
   desc: 'Gli ultimi articoli dai tuoi feed RSS o Atom',
   fields: [
     { k: 'feeds', label: 'Indirizzi dei feed, uno per riga', type: 'textarea', ph: 'https://www.ansa.it/sito/ansait_rss.xml', req: true },
-    { k: 'limit', label: 'Quanti articoli', type: 'number', def: 8 }
+    { k: 'limit', label: 'Quanti articoli', type: 'number', def: 8 },
+    F_TLS
   ],
   load: serverData, render: (el, w, r) => renderStats(el, w, r, 3)
 };
@@ -1155,7 +1157,7 @@ function renderCalPage(el, w, r){
     titoloElenco = 'Prossimi eventi';
   }
   let lst = `<aside class="wp-up"><h3>${esc(titoloElenco)}${calPick ? '<button class="wp-link" data-act="today">Tutti i prossimi</button>' : ''}</h3>`;
-  if(!elenco.length) lst += `<div class="wp-note">${r.data ? (calPick ? 'Nessun impegno in questo giorno' : 'Nessun impegno in arrivo') : (w && store.remote && w.secret && w.secret.urls ? 'Caricamento...' : 'Collega un calendario per vedere qui i tuoi impegni.')}</div>`;
+  if(!elenco.length) lst += `<div class="wp-note">${r.data ? (calPick ? 'Nessun impegno in questo giorno' : 'Nessun impegno in arrivo') : (r.error ? 'Non riesco a leggere il calendario: vedi il messaggio in alto.' : w && store.remote && w.secret && w.secret.urls ? 'Caricamento...' : 'Collega un calendario per vedere qui i tuoi impegni.')}</div>`;
   let ultimo = '';
   elenco.forEach(e => {
     const giorno = calPick ? '' : dayLabel(e.d < oggi0 ? oggi0 : e.d);
@@ -1175,28 +1177,127 @@ function renderCalPage(el, w, r){
   }));
 }
 
-/* ---- notizie a schede ---- */
+/* ---- notizie: quattro viste a scelta ---- */
+const NEWS_VIEWS = [
+  ['mag',   'Rivista', '<rect x="3" y="4" width="18" height="7" rx="1.5"/><path d="M3 15h8M3 19h8M14 15h7M14 19h7"/>'],
+  ['list',  'Elenco',  '<rect x="3" y="4" width="5" height="5" rx="1"/><rect x="3" y="14" width="5" height="5" rx="1"/><path d="M11 5.5h10M11 8h7M11 15.5h10M11 18h7"/>'],
+  ['cards', 'Schede',  '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/>'],
+  ['heads', 'Titoli',  '<path d="M3 5h18M3 9.5h18M3 14h18M3 18.5h12"/>']
+];
+let newsSrc = '';                          // filtro per fonte (vuoto = tutte)
+const NEWS_READ_KEY = 'dashboard.news.read';
+function newsRead(){
+  try{ return new Set(JSON.parse(localStorage.getItem(NEWS_READ_KEY) || '[]')); }catch(e){ return new Set(); }
+}
+function markNewsRead(link){
+  try{
+    const l = [...newsRead()].filter(x => x !== link);
+    l.push(link);
+    localStorage.setItem(NEWS_READ_KEY, JSON.stringify(l.slice(-600)));
+  }catch(e){}
+}
+/* "Primo Piano ANSA - ANSA.it" -> "Primo Piano ANSA" */
+const shortSource = s => String(s || '').split(/\s+[-–|·]\s+/)[0].trim();
+function relTime(t){
+  if(!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  if(m < 1) return 'adesso';
+  if(m < 60) return m + ' min fa';
+  const h = Math.round(m / 60);
+  if(h < 24) return h + (h === 1 ? ' ora fa' : ' ore fa');
+  return new Date(t).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' });
+}
+function timeBucket(t){
+  if(!t) return 'Senza data';
+  const d = new Date(t), oggi = new Date();
+  if(Date.now() - t < 3600e3) return 'Ultima ora';
+  if(sameDay(d, oggi)) return 'Oggi';
+  if(sameDay(d, new Date(Date.now() - 864e5))) return 'Ieri';
+  return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
 function renderNewsPage(el, w, r){
-  const list = (r.data && r.data.list) || [];
+  const all = (r.data && r.data.list) || [];
+  const view = NEWS_VIEWS.some(v => v[0] === state.ui.newsView) ? state.ui.newsView : 'mag';
+  const fonti = [...new Set(all.map(x => shortSource(x.fonte)).filter(Boolean))];
+  if(newsSrc && !fonti.includes(newsSrc)) newsSrc = '';
+  const list = newsSrc ? all.filter(x => shortSource(x.fonte) === newsSrc) : all;
+  const letti = newsRead();
+
   let stato = '';
   if(!w) stato = pageCta('rss', 'Aggiungi un widget Notizie con i tuoi feed RSS o Atom per riempire questa pagina.');
   else if(!store.remote) stato = '<div class="wp-note">Le notizie arrivano dal server del container.</div>';
-  else if(r.error && !list.length) stato = `<div class="wp-note warn">Non riesco a leggere i feed: ${esc(r.error)}</div>`;
+  else if(r.error && !all.length) stato = `<div class="wp-note warn">Non riesco a leggere i feed: ${esc(r.error)}</div>`;
   else if(!r.data) stato = '<div class="wload"><i></i><i></i><i></i></div>';
-  const sub = list.length ? `${list.length} articoli${r.t ? ' · aggiornato alle ' + esc(hhmm(new Date(r.t))) : ''}` : '';
-  let h = pageHead('Notizie', sub, w) + stato;
+
+  const sub = all.length ? `${list.length} articoli${r.t ? ' · aggiornato alle ' + esc(hhmm(new Date(r.t))) : ''}` : '';
+  const seg = all.length ? '<div class="wp-seg" role="tablist" aria-label="Vista">' + NEWS_VIEWS.map(([id, nome, svg]) =>
+    `<button class="${id === view ? 'on' : ''}" data-view="${id}" title="${nome}" aria-label="${nome}" role="tab" aria-selected="${id === view}"><svg viewBox="0 0 24 24">${svg}</svg><span>${nome}</span></button>`).join('') + '</div>' : '';
+  let h = pageHead('Notizie', sub, w, seg) + stato;
   if(r.data && r.data.note) h += `<div class="wp-note warn">${esc(r.data.note)}</div>`;
+  if(fonti.length > 1){
+    h += '<div class="wp-chips">' + [''].concat(fonti).map(f =>
+      `<button class="${f === newsSrc ? 'on' : ''}" data-src="${esc(f)}">${esc(f || 'Tutte')}</button>`).join('') + '</div>';
+  }
+
+  // pezzi comuni
+  const fonteDi = x => fonti.length > 1 ? shortSource(x.fonte) : '';
+  const meta = x => [fonteDi(x), relTime(x.time)].filter(Boolean).map(esc).join(' · ');
+  const href = x => { const l = safeUrl(x.link); return l ? `href="${esc(l)}" target="_blank" rel="noopener noreferrer" data-l="${esc(l)}"` : ''; };
+  const read = x => letti.has(safeUrl(x.link)) ? ' read' : '';
+  const im = (x, cls = 'im') => { const u = safeUrl(x.img); return u ? `<div class="${cls}"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></div>` : ''; };
+
   if(list.length){
-    h += '<div class="wp-news">' + list.map((x, i) => {
-      const link = safeUrl(x.link), img = safeUrl(x.img);
-      const meta = [x.fonte, x.time ? new Date(x.time).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
-      return `<a class="wp-art${img ? ' has-img' : ''}${i === 0 && img ? ' hero' : ''}" ${link ? `href="${esc(link)}" target="_blank" rel="noopener noreferrer"` : ''}>
-        ${img ? `<div class="im"><img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.wp-art').classList.remove('has-img','hero');this.parentNode.remove()"></div>` : ''}
-        <div class="tx"><span class="mt">${esc(meta || x.sub || '')}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div></a>`;
-    }).join('') + '</div>';
+    if(view === 'mag'){
+      // apertura grande, quattro notizie di spalla, poi il resto in tre colonne
+      const [a, ...resto] = list;
+      const spalla = resto.slice(0, 4), altre = resto.slice(4);
+      h += `<div class="nm"><a class="nm-lead${read(a)}${safeUrl(a.img) ? ' with-img' : ''}" ${href(a)}>${im(a, 'nm-img')}
+          <div class="nm-tx"><span class="nm-kick">${meta(a) || 'In primo piano'}</span><b>${esc(a.title)}</b>${a.text ? `<p>${esc(a.text)}</p>` : ''}</div></a>`;
+      if(spalla.length) h += '<div class="nm-side">' + spalla.map(x => `<a class="nm-s${read(x)}" ${href(x)}>${im(x, 'nm-thumb')}<div><span class="nm-kick">${meta(x)}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div></a>`).join('') + '</div>';
+      h += '</div>';
+      if(altre.length) h += '<div class="nm-more">' + altre.map(x => `<a class="nm-m${read(x)}" ${href(x)}><span class="nm-kick">${meta(x)}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</a>`).join('') + '</div>';
+    }
+    else if(view === 'list'){
+      // elenco raggruppato per ora, come un lettore di feed
+      let gruppo = '';
+      h += '<div class="nl">';
+      list.forEach(x => {
+        const g = timeBucket(x.time);
+        if(g !== gruppo){ h += `${gruppo ? '</div>' : ''}<h3 class="nl-h">${esc(g)}</h3><div class="nl-box">`; gruppo = g; }
+        h += `<a class="nl-row${read(x)}" ${href(x)}><div class="nl-tx"><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}
+          <span class="nm-kick">${meta(x)}</span></div>${im(x, 'nl-thumb')}</a>`;
+      });
+      h += (gruppo ? '</div>' : '') + '</div>';
+    }
+    else if(view === 'heads'){
+      // solo titoli con l'ora, fitti, su piu' colonne
+      h += '<div class="nh">' + list.map(x => `<a class="nh-row${read(x)}" ${href(x)}><time>${x.time ? esc(hhmm(new Date(x.time))) : ''}</time><b>${esc(x.title)}</b>${fonteDi(x) ? `<em>${esc(fonteDi(x))}</em>` : ''}</a>`).join('') + '</div>';
+    }
+    else{
+      // schede a colonne (altezze libere, niente buchi)
+      h += '<div class="wp-news">' + list.map((x, i) => {
+        const img = safeUrl(x.img);
+        return `<a class="wp-art${img ? ' has-img' : ''}${read(x)}" ${href(x)}>${im(x)}
+          <div class="tx"><span class="mt">${meta(x)}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div></a>`;
+      }).join('') + '</div>';
+    }
   }
   el.innerHTML = h;
   bindPage(el, 'rss', w);
+  el.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    state.ui.newsView = b.dataset.view; save();
+    el.scrollTop = 0; paintPage('rss');
+  }));
+  el.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    newsSrc = b.dataset.src; el.scrollTop = 0; paintPage('rss');
+  }));
+  el.querySelectorAll('a[data-l]').forEach(a => a.addEventListener('click', () => {
+    if(Date.now() < swipeClickBlock) return;
+    markNewsRead(a.dataset.l); a.classList.add('read');
+  }));
 }
 
 /* ============================================================

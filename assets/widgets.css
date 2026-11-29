@@ -726,3 +726,104 @@ body.shape-squircle .dock-item.system .app-icon.lib-dock{ -webkit-mask-image:var
   background:#30d158; color:#fff; font-size:12px; font-weight:600; white-space:nowrap;
 }
 .wf-apps{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+
+/* ============================================================
+   Notizie: selettore della vista, fonti, quattro impaginazioni
+   ============================================================ */
+.wp-seg{
+  display:flex; padding:3px; gap:2px; border-radius:11px; margin-right:6px;
+  background:rgba(28,28,34,.78); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);
+}
+.wp-seg button{
+  display:flex; align-items:center; gap:6px; height:28px; padding:0 11px; border-radius:8px; border:0; cursor:pointer;
+  background:none; color:rgba(255,255,255,.7); font-size:12.5px; font-weight:500; font-family:inherit;
+}
+.wp-seg button:hover{ color:#fff; }
+.wp-seg button.on{ background:rgba(255,255,255,.16); color:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25); }
+.wp-seg svg{ width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.wp-chips{ display:flex; gap:6px; flex-wrap:wrap; margin:0 0 14px; }
+.wp-chips button{
+  padding:6px 13px; border-radius:999px; border:0; cursor:pointer; font-family:inherit; font-size:12.5px;
+  background:rgba(28,28,34,.7); color:rgba(255,255,255,.75); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);
+}
+.wp-chips button.on{ background:#fff; color:#111; font-weight:600; }
+
+.nm-kick{ display:block; font-size:11.5px; color:rgba(255,255,255,.5); font-weight:500; letter-spacing:.01em; }
+.read{ opacity:.5; }
+.read:hover{ opacity:.85; }
+.nm a, .nm-more a, .nl a, .nh a{ color:#fff; text-decoration:none; }
+
+/* --- Rivista --- */
+.nm{ display:grid; grid-template-columns:minmax(0, 1.35fr) minmax(0, 1fr); gap:14px; margin-bottom:14px; }
+.nm-lead{
+  display:flex; flex-direction:column; justify-content:flex-end; min-height:300px; overflow:hidden; position:relative;
+  border-radius:20px; padding:26px 26px 24px;
+  background:linear-gradient(160deg, rgba(94,92,230,.55), rgba(28,28,34,.85) 70%);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14);
+}
+.nm-lead.with-img{ padding:0; }
+.nm-lead .nm-img{ position:absolute; inset:0; }
+.nm-lead .nm-img img{ width:100%; height:100%; object-fit:cover; }
+.nm-lead.with-img .nm-tx{ position:relative; padding:90px 24px 22px; background:linear-gradient(transparent, rgba(0,0,0,.82)); }
+.nm-lead b{ display:block; font-size:clamp(22px, 2.3vw, 32px); line-height:1.15; font-weight:700; letter-spacing:-.015em; margin:8px 0 10px; }
+.nm-lead p{ margin:0; font-size:15px; line-height:1.5; color:rgba(255,255,255,.82); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.nm-lead .nm-kick{ color:rgba(255,255,255,.75); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
+.nm-side{
+  display:flex; flex-direction:column; border-radius:20px; overflow:hidden;
+  background:rgba(28,28,34,.78); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
+}
+.nm-s{ display:flex; gap:12px; padding:14px 16px; flex:1; border-top:1px solid rgba(255,255,255,.07); min-height:0; }
+.nm-s:first-child{ border-top:0; }
+.nm-s:hover, .nm-m:hover, .nl-row:hover, .nh-row:hover{ background:rgba(255,255,255,.05); }
+.nm-s b{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:15px; line-height:1.3; font-weight:600; margin-top:3px; }
+.nm-s p{ margin:4px 0 0; font-size:12.5px; line-height:1.4; color:rgba(255,255,255,.62); display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; }
+.nm-thumb{ width:64px; height:64px; flex:0 0 auto; border-radius:10px; overflow:hidden; order:2; margin-left:auto; }
+.nm-thumb img, .nl-thumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+.nm-more{
+  display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:0 22px;
+  border-radius:20px; padding:4px 18px; background:rgba(28,28,34,.7); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
+}
+.nm-m{ display:block; padding:13px 4px; border-bottom:1px solid rgba(255,255,255,.07); border-radius:6px; }
+.nm-m b{ display:block; font-size:14.5px; line-height:1.3; font-weight:600; margin-top:3px; }
+.nm-m p{ margin:4px 0 0; font-size:12.5px; line-height:1.4; color:rgba(255,255,255,.6); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+
+/* --- Elenco --- */
+.nl{ max-width:880px; margin:0 auto; }
+.nl-h{ margin:18px 4px 8px; font-size:13px; font-weight:700; color:rgba(255,255,255,.85); text-transform:capitalize; }
+.nl-h:first-child{ margin-top:0; }
+.nl-box{ border-radius:18px; overflow:hidden; background:rgba(28,28,34,.78); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1); }
+.nl-row{ display:flex; gap:14px; align-items:flex-start; padding:13px 16px; border-top:1px solid rgba(255,255,255,.07); }
+.nl-row:first-child{ border-top:0; }
+.nl-tx{ flex:1; min-width:0; }
+.nl-tx b{ display:block; font-size:15px; line-height:1.3; font-weight:600; }
+.nl-tx p{ margin:4px 0 5px; font-size:13px; line-height:1.4; color:rgba(255,255,255,.62); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.nl-thumb{ width:84px; height:84px; flex:0 0 auto; border-radius:12px; overflow:hidden; }
+
+/* --- Titoli --- */
+.nh{
+  column-width:300px; column-gap:22px; border-radius:20px; padding:8px 18px;
+  background:rgba(28,28,34,.72); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
+}
+.nh-row{ display:flex; gap:10px; align-items:baseline; padding:8px 4px; border-bottom:1px solid rgba(255,255,255,.06); break-inside:avoid; border-radius:6px; }
+.nh-row time{ flex:0 0 38px; font-size:12px; color:#ff9f0a; font-weight:600; font-variant-numeric:tabular-nums; }
+.nh-row b{ flex:1; font-size:13.5px; line-height:1.35; font-weight:500; }
+.nh-row em{ font-style:normal; font-size:11px; color:rgba(255,255,255,.45); white-space:nowrap; }
+
+/* --- Schede: colonne ad altezza libera, senza buchi --- */
+.wp-news{ display:block; column-width:250px; column-gap:14px; }
+.wp-news .wp-art{ break-inside:avoid; margin-bottom:14px; display:flex; }
+.wp-news .wp-art .mt{ text-transform:none; letter-spacing:0; }
+
+@media (max-width:900px){
+  .nm{ grid-template-columns:1fr; }
+  .nm-lead{ min-height:220px; }
+}
+@media (max-width:640px){
+  .wp-seg button span{ display:none; }
+  .wp-seg button{ padding:0 9px; }
+  .nm-lead{ padding:20px; }
+  .nm-lead b{ font-size:21px; }
+  .nm-more{ grid-template-columns:1fr; padding:2px 14px; }
+  .nl-thumb{ width:64px; height:64px; }
+  .nh{ column-width:auto; columns:1; }
+}

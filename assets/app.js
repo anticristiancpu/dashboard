@@ -162,7 +162,7 @@ const DEFAULTS = () => ({
     dividerStyle: 'line', dividerWidth: 11,
     engine: 'https://duckduckgo.com/?q=',
     widgets: true, todayPin: true, statusDots: true, layoutV2: true,
-    pageCal: true, pageRss: true
+    pageCal: true, pageRss: true, newsView: 'mag'
   },
   items: [],
   dock: [],

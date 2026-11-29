@@ -103,7 +103,15 @@ function nicer(e){
   if(c === 'ECONNREFUSED') return 'connessione rifiutata: il servizio e\' spento o la porta e\' sbagliata';
   if(c === 'ENOTFOUND' || c === 'EAI_AGAIN') return 'nome host sconosciuto (il container non lo risolve: prova con l\'IP)';
   if(c === 'EHOSTUNREACH' || c === 'ENETUNREACH') return 'host non raggiungibile';
-  if(/self.signed|certificate|CERT_/i.test((e && e.message) || '')) return 'certificato non valido: attiva "Ignora il certificato"';
+  // certificati: dico il motivo preciso, perche' la soluzione cambia
+  const tip = ' Se il servizio e\' tuo, attiva "Ignora il certificato HTTPS" nelle impostazioni del widget.';
+  if(c === 'DEPTH_ZERO_SELF_SIGNED_CERT' || c === 'SELF_SIGNED_CERT_IN_CHAIN') return 'il certificato HTTPS e\' autofirmato.' + tip;
+  if(c === 'CERT_HAS_EXPIRED') return 'il certificato HTTPS del sito e\' scaduto.' + tip;
+  if(c === 'CERT_NOT_YET_VALID') return 'il certificato risulta "non ancora valido": l\'orologio del server della dashboard e\' sbagliato?';
+  if(c === 'ERR_TLS_CERT_ALTNAME_INVALID') return 'il certificato non corrisponde al nome nell\'indirizzo (stai usando un IP o un nome diverso da quello del certificato?).' + tip;
+  if(c === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || c === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY' || c === 'UNABLE_TO_GET_ISSUER_CERT')
+    return 'il certificato HTTPS non e\' verificabile (catena incompleta o emesso da un\'autorita\' privata).' + tip;
+  if(/self.signed|certificate|CERT_/i.test((e && e.message) || '')) return 'certificato HTTPS non valido (' + (c || e.message) + ').' + tip;
   return (e && e.message) || String(e);
 }
 function check(r){
@@ -572,7 +580,7 @@ H.rss = async w => {
   const errori = [];
   await Promise.all(feed.map(async u => {
     try{
-      const r = check(await request(u, { follow: true, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' } }));
+      const r = check(await request(u, { ...tls(w), follow: true, timeout: 15000, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' } }));
       tutti.push(...parseFeed(r.text));
     }catch(e){ errori.push(u.replace(/^https?:\/\//, '').split('/')[0] + ': ' + e.message); }
   }));
@@ -714,7 +722,7 @@ H.ical = async w => {
   const tz = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const tutti = [];
   await Promise.all(urls.map(async (u, i) => {
-    const r = check(await request(u, { follow: true, max: 15e6, timeout: 12000, headers: { Accept: 'text/calendar, */*' } }));
+    const r = check(await request(u, { ...tls(w), follow: true, max: 15e6, timeout: 12000, headers: { Accept: 'text/calendar, */*' } }));
     parseIcs(r.text, from, to, tz).forEach(e => tutti.push({ ...e, cal: i }));
   }));
   tutti.sort((a, b) => a.start - b.start);
