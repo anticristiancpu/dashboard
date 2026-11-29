@@ -136,8 +136,12 @@ Dopo le pagine delle app, scorrendo, ci sono due pagine a tutto schermo:
 
 Se il calendario o i feed stanno su un tuo server con un certificato autofirmato, attiva
 "Ignora il certificato HTTPS" nelle impostazioni del widget. Se e' protetto da password
-(Nextcloud, Radicale, Baikal, FreshRSS...) inserisci utente e password nel widget: con
-Nextcloud serve una "password per le app" e l'indirizzo
+(Nextcloud, Radicale, Baikal, FreshRSS...) inserisci utente e password nel widget.
+
+Con **Nextcloud** basta l'indirizzo del tuo Nextcloud (es. `https://cloud.casa.lan`), il nome
+utente e una "password per le app" (Impostazioni personali → Sicurezza → Crea nuova password
+per le app): la dashboard chiede a Nextcloud l'elenco dei calendari (CalDAV) e li mostra
+tutti, liste di attivita' escluse. Per un solo calendario usa il suo link
 `https://tuo-cloud/remote.php/dav/calendars/UTENTE/NOME-CALENDARIO?export`.
 
 Usano i dati del primo widget *Calendario* e del primo widget *Notizie (RSS)* (servono quindi

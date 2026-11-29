@@ -725,30 +725,77 @@ function icsCandidates(u){
     const m = x.pathname.match(/^(.*?)(?:\/index\.php)?\/apps\/calendar\/(?:p|embed)\/([^/?#]+)/);
     if(m) out.push(`${x.origin}${m[1]}/remote.php/dav/public-calendars/${m[2]}?export`);
     if(/\/remote\.php\/dav\/(calendars|public-calendars)\//.test(x.pathname) && !x.searchParams.has('export')){
-      out.push(x.origin + x.pathname.replace(/\/+$/, '') + (x.search ? x.search + '&export' : '?export'));
+      const q = x.search ? x.search + '&export' : '?export', p = x.pathname.replace(/\/+$/, '');
+      out.push(x.origin + p + '/' + q, x.origin + p + q);
     }
   }catch(e){}
   out.push(u);
   return [...new Set(out)];
 }
+const icsRifiuto = (w, st) => new Error(w.opts.username
+  ? 'il server del calendario rifiuta utente e password (' + st + '). Con Nextcloud usa una "password per le app" (Impostazioni personali → Sicurezza), non quella di accesso.'
+  : 'il calendario e\' protetto (' + st + '): inserisci utente e password nelle impostazioni del widget, oppure usa un link pubblico di condivisione.');
+
+/* Nextcloud senza il link giusto: con utente e password per le app chiedo io a
+   Nextcloud (CalDAV) l'elenco dei calendari dell'utente e li scarico tutti.
+   Basta l'indirizzo di Nextcloud, anche quello della pagina Calendario. */
+function davRoot(u){
+  const x = new URL(u);
+  const m = x.pathname.match(/^(.*?)(?:\/index\.php|\/apps\/|\/remote\.php|\/login|\/?$)/);
+  return x.origin + ((m && m[1]) || '').replace(/\/+$/, '');
+}
+async function discoverNextcloud(w, u, headers){
+  const user = String(w.opts.username || '').trim();
+  if(!user) return null;
+  const base = davRoot(u) + '/remote.php/dav/calendars/' + encodeURIComponent(user) + '/';
+  const r = await request(base, { ...tls(w), method: 'PROPFIND', timeout: 12000, max: 5e6,
+    headers: { ...headers, Depth: '1', 'Content-Type': 'application/xml; charset=utf-8', Accept: 'application/xml, text/xml, */*' },
+    body: '<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">' +
+          '<d:prop><d:resourcetype/><d:displayname/><c:supported-calendar-component-set/></d:prop></d:propfind>' });
+  if(r.status === 401 || r.status === 403) throw icsRifiuto(w, r.status);
+  if(r.status !== 207) return null;                     // non e' Nextcloud (o li' non c'e' CalDAV)
+  const hrefs = [];
+  r.text.split(/<(?:[a-z0-9]+:)?response[\s>]/i).slice(1).forEach(blocco => {
+    const tipo = (blocco.match(/resourcetype>([\s\S]*?)<\/(?:[a-z0-9]+:)?resourcetype/i) || [])[1] || '';
+    if(!/<(?:[a-z0-9]+:)?calendar[\s\/>]/i.test(tipo)) return;                  // solo calendari veri
+    const comp = (blocco.match(/supported-calendar-component-set>([\s\S]*?)<\/(?:[a-z0-9]+:)?supported-calendar-component-set/i) || [])[1];
+    if(comp && !/VEVENT/i.test(comp)) return;                                   // liste di attivita', non eventi
+    const h = (blocco.match(/<(?:[a-z0-9]+:)?href>([^<]+)</i) || [])[1];
+    if(h) hrefs.push(new URL(decode(h.trim()), base).href);
+  });
+  if(!hrefs.length) throw new Error('Nextcloud non ha restituito calendari per l\'utente "' + user + '".');
+  const testi = [];
+  await Promise.all(hrefs.slice(0, 12).map(async h => {
+    const c = await request(h.replace(/\/?$/, '/') + '?export', { ...tls(w), follow: true, max: 15e6, timeout: 15000, headers });
+    if(c.status < 400 && /BEGIN:VCALENDAR/.test(c.text.slice(0, 4000))) testi.push(c.text);
+  }));
+  return testi.length ? testi : null;
+}
+
+/* Restituisce i testi iCal (uno o piu' calendari) per un indirizzo. */
 async function fetchIcs(w, u){
   const headers = { Accept: 'text/calendar, */*', ...basic(w.opts.username, sec(w, 'password')) };
   let ultimo = null;
   for(const url of icsCandidates(u)){
     const r = await request(url, { ...tls(w), follow: true, max: 15e6, timeout: 12000, headers });
     if(r.status === 401 || r.status === 403){
-      throw new Error(w.opts.username
-        ? 'il server del calendario rifiuta utente e password (' + r.status + '). Con Nextcloud usa una "password per le app", non quella di accesso.'
-        : 'il calendario e\' protetto (' + r.status + '): inserisci utente e password nelle impostazioni del widget, oppure usa un link pubblico di condivisione.');
+      // pagina di Nextcloud protetta: provo comunque la ricerca dei calendari
+      const trovati = await discoverNextcloud(w, u, headers).catch(() => null);
+      if(trovati) return trovati;
+      throw icsRifiuto(w, r.status);
     }
-    if(r.status < 400 && /BEGIN:VCALENDAR/.test(r.text.slice(0, 4000))) return r.text;
+    if(r.status < 400 && /BEGIN:VCALENDAR/.test(r.text.slice(0, 4000))) return [r.text];
     ultimo = r;
   }
+  const trovati = await discoverNextcloud(w, u, headers);
+  if(trovati) return trovati;
   check(ultimo);
   const titolo = decode(tag(ultimo.text, 'title')).slice(0, 80);
-  throw new Error('a quell\'indirizzo non c\'e\' un file iCal: e\' arrivata una pagina web' + (titolo ? ' ("' + titolo + '")' : '') +
-    '. Serve il link di esportazione/iscrizione: in Nextcloud, nel calendario ⋯ → "Copia link di iscrizione", oppure ' +
-    'https://tuo-cloud/remote.php/dav/calendars/UTENTE/NOME?export.');
+  const nc = /nextcloud/i.test(titolo) || /\/apps\/calendar/.test(u);
+  throw new Error('a quell\'indirizzo non c\'e\' un file iCal: e\' arrivata una pagina web' + (titolo ? ' ("' + titolo + '")' : '') + '. ' +
+    (nc && !w.opts.username
+      ? 'Con Nextcloud la via piu\' semplice: lascia questo indirizzo e compila Utente e Password (una "password per le app"): i calendari li trovo io.'
+      : 'Serve il link di esportazione del calendario (finisce con ?export) o un link .ics.'));
 }
 H.ical = async w => {
   const urls = String(sec(w, 'urls') || '').split('\n').map(s => s.trim().replace(/^webcal:/i, 'https:')).filter(Boolean).slice(0, 6);
@@ -761,8 +808,13 @@ H.ical = async w => {
   const tz = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const tutti = [];
   await Promise.all(urls.map(async (u, i) => {
-    const testo = await fetchIcs(w, u);
-    parseIcs(testo, from, to, tz).forEach(e => tutti.push({ ...e, cal: i }));
+    const testi = await fetchIcs(w, u);
+    const visti = new Set();                    // stesso evento in due calendari condivisi: una volta sola
+    testi.forEach(t => parseIcs(t, from, to, tz).forEach(e => {
+      const k = e.title + '|' + e.start;
+      if(testi.length > 1 && visti.has(k)) return;
+      visti.add(k); tutti.push({ ...e, cal: i });
+    }));
   }));
   tutti.sort((a, b) => a.start - b.start);
   return { events: tutti.slice(0, w.opts._full ? 400 : 60) };

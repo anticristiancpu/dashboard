@@ -81,7 +81,7 @@ WT.calendar = {
       help: 'Google Calendar: Impostazioni → il tuo calendario → "Indirizzo segreto in formato iCal". iCloud: condividi il calendario come "Calendario pubblico". Restano sul server, non nel browser.' },
     { k: 'days', label: 'Giorni di impegni da mostrare', type: 'number', def: 14 },
     { k: 'username', label: 'Utente (solo per calendari protetti)', type: 'text',
-      help: 'Nextcloud, Radicale, Baikal... Per Nextcloud l\'indirizzo e\' del tipo https://tuo-cloud/remote.php/dav/calendars/UTENTE/personal?export e come password serve una "password per le app" (Impostazioni personali → Sicurezza).' },
+      help: 'Nextcloud, Radicale, Baikal... Con Nextcloud basta l\'indirizzo del tuo Nextcloud (es. https://tuo-cloud) piu\' utente e una "password per le app" (Impostazioni personali → Sicurezza): trovo io tutti i tuoi calendari.' },
     { k: 'password', label: 'Password (o password per le app)', type: 'secret' },
     { ...F_TLS, help: 'Serve per un calendario sul tuo server con un certificato autofirmato.' }
   ],
