@@ -34,13 +34,17 @@
   <div class="today-scroll">
     <div class="today-top">
       <div class="today-clock"><div class="today-time" id="today-time"></div><div class="today-date" id="today-date"></div></div>
+      <!-- piccoli pulsanti che compaiono passando sopra l'orologio -->
+      <div class="today-actions">
+        <button class="today-act" id="today-edit" title="Modifica i widget" aria-label="Modifica i widget">
+          <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button>
+        <button class="today-act" id="today-settings" title="Impostazioni" aria-label="Impostazioni">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 010-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 014 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 010 4h-.1a1.6 1.6 0 00-1.5 1z"/></svg></button>
+      </div>
       <button class="today-close" id="today-close" aria-label="Torna alle app">&#8250;</button>
     </div>
     <div id="today-search"></div>
     <div id="widget-list"></div>
-    <div class="today-foot">
-      <button class="today-btn" id="today-edit">Modifica</button>
-    </div>
   </div>
 </aside>
 
@@ -125,6 +129,7 @@
       <div class="row-opts">
         <label class="check"><input type="checkbox" id="f-newtab" checked><span>Apri in una nuova scheda</span></label>
         <label class="check"><input type="checkbox" id="f-dock"><span>Mostra anche nella dock</span></label>
+        <label class="check hidden"><input type="checkbox" id="f-home" checked><span>Mettila anche sulla Home</span></label>
       </div>
 
       <div class="icon-opts">
@@ -363,7 +368,7 @@
         <button class="btn ghost" id="s-dockdiv">Aggiungi separatore</button>
         <div class="hint">Trascina le icone (e i separatori) dentro o fuori dalla dock per riorganizzarla.
           Click destro su un elemento o sullo sfondo della dock per altre opzioni.
-          I pulsanti Aggiungi e Impostazioni restano sempre in fondo alla dock.</div>
+          La Libreria app resta sempre in fondo alla dock; le Impostazioni sono accanto all'orologio.</div>
       </section>
 
       <section class="group">
@@ -388,7 +393,8 @@
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.25 4.25 1.41-1.41-4.25-4.25A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg>
       <input id="library-q" placeholder="Libreria app" autocomplete="off" spellcheck="false" aria-label="Cerca nella Libreria app">
     </div>
-    <button class="lib-add" id="library-add" title="Aggiungi app alla Libreria" aria-label="Aggiungi app">+</button>
+    <button class="lib-add" id="library-add" title="Aggiungi un'app (link)" aria-label="Aggiungi app">+</button>
+    <button class="lib-add" id="library-settings" title="Impostazioni" aria-label="Impostazioni">&#9881;</button>
     <button class="lib-close" id="library-close" aria-label="Chiudi">&#10005;</button>
   </div>
   <div class="lib-scroll" id="library-body"></div>

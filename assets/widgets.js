@@ -94,10 +94,11 @@ WT.weather = {
   ],
   load: loadWeather, render: renderWeather
 };
-WT.suggestions = {
-  name: 'Suggerimenti', cat: 'base', icon: { emoji: '✨', bg: '#5e5ce6' }, expandable: true,
-  desc: 'Le app che apri piu\' spesso e piu\' di recente',
-  fields: [], render: renderSuggestions
+WT.favorites = {
+  name: 'App preferite', cat: 'base', icon: { emoji: '⭐', bg: '#5e5ce6' },
+  desc: 'Quattro app scelte da te, sempre a portata di mano',
+  fields: [{ k: 'apps', label: 'Le app da mostrare', type: 'apps', count: 4 }],
+  render: renderFavorites
 };
 WT.notes = {
   name: 'Note', cat: 'base', icon: { emoji: '📝', bg: '#ffd60a' },
@@ -250,10 +251,19 @@ function iconHtml(w, def){
 }
 const hint = (t, extra = '') => `<div class="whint">${esc(t)}${extra}</div>`;
 
+/* "Suggerimenti" e' stato sostituito da "App preferite": tengo le 4 app piu' usate */
+function migrateWidgets(){
+  let cambiato = false;
+  (state.widgets || []).forEach(w => {
+    if(w.type === 'suggestions'){ w.type = 'favorites'; w.expanded = false; w.opts = { apps: topAppIds(4) }; cambiato = true; }
+  });
+  return cambiato;
+}
+
 /* Widget con cui si parte (anche aggiornando da una versione senza widget) */
 function seedWidgets(){
   const w = (type, x = {}) => ({ id: uid(), type, expanded: false, opts: {}, secret: {}, ...x });
-  const out = [w('calendar'), w('weather', { opts: { city: 'Roma', units: 'c' } }), w('suggestions')];
+  const out = [w('calendar'), w('weather', { opts: { city: 'Roma', units: 'c' } }), w('favorites', { opts: { apps: topAppIds(4) } })];
   if(store.remote) out.push(w('status'), w('system'));
   out.push(w('notes', { opts: { text: '' } }));
   return out;
@@ -534,6 +544,14 @@ function openWidgetEditor(w, cfg = {}){
     const id = 'wf-' + f.k;
     const help = f.help ? `<span class="hint">${esc(f.help)}</span>` : '';
     if(f.type === 'check') return `<label class="check"><input type="checkbox" id="${id}" ${val ? 'checked' : ''}><span>${esc(f.label)}</span></label>${help}`;
+    if(f.type === 'apps'){
+      const tutte = libraryApps().map(x => x.app).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'it'));
+      const scelte = Array.isArray(w.opts[f.k]) ? w.opts[f.k] : [];
+      return `<div class="field"><span>${esc(f.label)}</span><div class="wf-apps">` +
+        Array.from({ length: f.count || 4 }, (_, i) => `<select id="${id}-${i}"><option value="">—</option>` +
+          tutte.map(a => `<option value="${esc(a.id)}" ${scelte[i] === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + '</select>').join('') +
+        '</div></div>';
+    }
     if(f.type === 'geo') return `<div class="field"><button type="button" class="btn ghost" id="${id}">📍 ${esc(f.label)}</button>
       <span class="hint" id="${id}-msg">${w.opts.lat ? 'Posizione salvata: ' + esc(w.opts.place || '') : ''}</span></div>`;
     let input;
@@ -581,6 +599,10 @@ function openWidgetEditor(w, cfg = {}){
     for(const f of campi){
       const el = o.querySelector('#wf-' + f.k);
       if(f.type === 'geo') continue;
+      if(f.type === 'apps'){
+        next[f.k] = Array.from({ length: f.count || 4 }, (_, i) => o.querySelector(`#wf-${f.k}-${i}`).value).filter(Boolean);
+        continue;
+      }
       if(f.k === '_title'){ w.title = el.value.trim(); continue; }
       if(f.type === 'check'){ next[f.k] = el.checked; continue; }
       if(f.type === 'secret' || f.type === 'secretarea'){
@@ -772,13 +794,18 @@ function renderWeather(el, w, r){
   el.innerHTML = h;
 }
 
-/* ---- suggerimenti di app ---- */
-function renderSuggestions(el, w){
-  const apps = allEntries().filter(e => e.item.url && e.item.type !== 'folder' && e.where !== 'dock').map(e => e.item);
-  const visti = new Set();
-  const score = a => (a.used || 0) * 1 + (a.last ? Math.max(0, 30 - (Date.now() - a.last) / 864e5) : 0);
-  const top = apps.slice().sort((a, b) => score(b) - score(a)).filter(a => !visti.has(a.url) && visti.add(a.url)).slice(0, w.expanded ? 8 : 4);
-  if(!top.length){ el.innerHTML = hint('Aggiungi qualche app alla dashboard'); return; }
+/* ---- app preferite: le sceglie l'utente ---- */
+function topAppIds(n){
+  const score = a => (a.used || 0) + (a.last ? Math.max(0, 30 - (Date.now() - a.last) / 864e5) : 0);
+  return libraryApps().map(x => x.app).sort((a, b) => score(b) - score(a)).slice(0, n).map(a => a.id);
+}
+function renderFavorites(el, w){
+  const top = (Array.isArray(w.opts.apps) ? w.opts.apps : []).map(id => { const e = findEntry(id); return e && e.item; }).filter(Boolean).slice(0, 4);
+  if(!top.length){
+    el.innerHTML = hint('Scegli le quattro app da tenere qui.') + '<button class="wlink">Scegli le app</button>';
+    el.querySelector('.wlink').addEventListener('click', () => openWidgetEditor(w));
+    return;
+  }
   el.innerHTML = '<div class="wapps"></div>';
   const box = el.firstChild;
   top.forEach(a => {
@@ -1128,7 +1155,7 @@ function renderCalPage(el, w, r){
     titoloElenco = 'Prossimi eventi';
   }
   let lst = `<aside class="wp-up"><h3>${esc(titoloElenco)}${calPick ? '<button class="wp-link" data-act="today">Tutti i prossimi</button>' : ''}</h3>`;
-  if(!elenco.length) lst += `<div class="wp-note">${r.data ? (calPick ? 'Nessun impegno in questo giorno' : 'Nessun impegno in arrivo') : (w && store.remote && w.secret && w.secret.urls ? 'Caricamento...' : '—')}</div>`;
+  if(!elenco.length) lst += `<div class="wp-note">${r.data ? (calPick ? 'Nessun impegno in questo giorno' : 'Nessun impegno in arrivo') : (w && store.remote && w.secret && w.secret.urls ? 'Caricamento...' : 'Collega un calendario per vedere qui i tuoi impegni.')}</div>`;
   let ultimo = '';
   elenco.forEach(e => {
     const giorno = calPick ? '' : dayLabel(e.d < oggi0 ? oggi0 : e.d);
@@ -1177,6 +1204,7 @@ function renderNewsPage(el, w, r){
    ============================================================ */
 function initWidgets(){
   $('#today-edit').addEventListener('click', openWidgetManager);
+  $('#today-settings').addEventListener('click', () => openSettings());
   $('#today-close').addEventListener('click', closeToday);
   // tasto destro sullo spazio vuoto della colonna
   $('#today').addEventListener('contextmenu', e => {

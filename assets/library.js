@@ -107,14 +107,30 @@ function libraryBack(){
 }
 
 /* ---------- disegno ---------- */
-function libIcon(app, cls = 'lib-ic'){
-  const b = document.createElement('button');
+function libIcon(app, cls = 'lib-ic', onlyLib = false){
+  const b = document.createElement('div');
   b.className = cls;
   b.dataset.k = app.id;
   b.title = app.name || '';
+  b.setAttribute('role', 'button');
   b.innerHTML = '<div class="app-icon"></div>';
   paintIcon(b.querySelector('.app-icon'), app);
+  if(onlyLib){
+    const plus = document.createElement('button');
+    plus.className = 'lib-plus';
+    plus.dataset.home = app.id;
+    plus.title = 'Aggiungi alla Home';
+    plus.setAttribute('aria-label', `Aggiungi ${app.name} alla Home`);
+    plus.textContent = '+';
+    b.appendChild(plus);
+  }
   return b;
+}
+/* le quattro miniature dell'icona della Libreria nella dock */
+function libraryDockApps(){
+  const solo = state.library.slice().reverse();
+  const resto = libraryApps().map(x => x.app).filter(a => !solo.includes(a));
+  return solo.concat(resto).slice(0, 4);
 }
 function libGroups(){
   const apps = libraryApps();
@@ -157,7 +173,9 @@ function renderLibrary(){
       paintIcon(row.querySelector('.app-icon'), x.app);
       row.querySelector('.t').textContent = x.app.name;
       row.querySelector('.s').textContent = catOf(x) + (x.app.url ? ' · ' + x.app.url : '');
-      row.querySelector('.lib-tag').textContent = x.home ? 'Home' : '';
+      const tag = row.querySelector('.lib-tag');
+      if(x.home) tag.textContent = 'Sulla Home';
+      else{ tag.outerHTML = `<button class="lib-tohome" data-home="${esc(x.app.id)}">Aggiungi alla Home</button>`; }
       list.appendChild(row);
     });
     body.appendChild(list);
@@ -175,7 +193,7 @@ function renderLibrary(){
     wrap.querySelector('.lib-back').addEventListener('click', libraryBack);
     const grid = wrap.querySelector('.lib-open-grid');
     g.apps.forEach(x => {
-      const t = libIcon(x.app, 'lib-app');
+      const t = libIcon(x.app, 'lib-app', !x.home);
       const l = document.createElement('span'); l.textContent = x.app.name;
       t.appendChild(l);
       if(!x.home) t.classList.add('only-lib');
@@ -194,7 +212,7 @@ function renderLibrary(){
     const card = document.createElement('div');
     card.className = 'lib-card';
     const big = g.apps.length <= 4 ? g.apps.slice(0, 4) : g.apps.slice(0, 3);
-    big.forEach(x => card.appendChild(libIcon(x.app)));
+    big.forEach(x => card.appendChild(libIcon(x.app, 'lib-ic', !x.home)));
     if(g.apps.length > 4){
       const more = document.createElement('button');
       more.className = 'lib-more';
@@ -245,11 +263,14 @@ function initLibrary(){
   });
   $('#library-close').addEventListener('click', closeLibrary);
   $('#library-add').addEventListener('click', () => openEditor(null, { library: true }));
+  $('#library-settings').addEventListener('click', () => { closeLibrary(); openSettings(); });
 
   const appOf = el => { const k = el && el.closest('[data-k]'); const en = k && findEntry(k.dataset.k); return en && en.item; };
   let pressed = 0;
   body.addEventListener('click', e => {
     if(Date.now() - pressed < 600) return;          // era una pressione lunga: c'e' gia' il menu
+    const h = e.target.closest('[data-home]');
+    if(h){ e.stopPropagation(); toHome(h.dataset.home); return; }
     const cat = e.target.closest('[data-cat]');
     if(cat){ libCat = cat.dataset.cat; renderLibrary(); body.scrollTop = 0; return; }
     const app = appOf(e.target);

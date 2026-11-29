@@ -36,7 +36,7 @@
 
 /* --- colonna fissa a sinistra (schermi larghi) --- */
 body.today-pinned #today{ position:fixed; top:0; bottom:0; left:0; width:var(--today-w); }
-body.today-pinned .today-scroll{ padding:var(--top-pad) 12px 140px calc(env(safe-area-inset-left) + 26px); }
+body.today-pinned .today-scroll{ padding:var(--top-pad) 12px 28px calc(env(safe-area-inset-left) + 26px); }
 body.today-pinned #desktop{ padding-left:calc(var(--today-w) + 24px); padding-right:32px; }
 body.today-pinned #clock{ display:none !important; }
 body.today-pinned .today-close{ display:none; }
@@ -538,7 +538,9 @@ body.shape-circle .lib-ic .app-icon, body.shape-circle .lib-app .app-icon, body.
 /* ogni pagina e' larga esattamente quanto lo schermo, anche se il contenuto vorrebbe di piu' */
 #pages > .page{ min-width:0; }
 .wpage-in{ width:100%; }
+.wp-head{ align-items:flex-start; }
 .wpage-in{
+  display:flex; flex-direction:column;
   height:100%; overflow-y:auto; touch-action:pan-y; overscroll-behavior:contain;
   padding:4px 6px 16px; scrollbar-width:none;
   user-select:none;
@@ -551,38 +553,42 @@ body.shape-circle .lib-ic .app-icon, body.shape-circle .lib-app .app-icon, body.
 .wp-nav{ margin-right:6px; }
 .wp-btn{
   min-width:34px; height:34px; padding:0 10px; border-radius:999px; border:0; cursor:pointer;
-  background:rgba(58,58,64,.5); color:#fff; font-size:17px; line-height:1;
-  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+  background:rgba(28,28,34,.78); color:#fff; font-size:17px; line-height:1;
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);
 }
 .wp-btn.txt{ font-size:13px; font-weight:500; }
 .wp-btn.big{ height:38px; padding:0 18px; font-size:14px; font-weight:600; background:#fff; color:#111; }
-.wp-btn:hover{ background:rgba(90,90,98,.6); }
+.wp-btn:hover{ background:rgba(60,60,68,.9); }
 .wp-btn.big:hover{ background:#e8e8ea; }
 .wp-link{ border:0; background:none; color:#8ea2ff; font-size:12.5px; cursor:pointer; padding:0; margin-left:8px; text-transform:none; letter-spacing:0; }
 .wp-note{ font-size:13px; color:rgba(255,255,255,.65); margin:0 0 12px; }
 .wp-cta{
   display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
-  padding:14px 16px; border-radius:16px; margin:0 0 14px; font-size:14px;
-  background:rgba(58,58,64,.46); backdrop-filter:blur(30px); -webkit-backdrop-filter:blur(30px);
+  padding:12px 14px 12px 16px; border-radius:16px; margin:0 0 12px; font-size:14px;
+  background:rgba(28,28,34,.78); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
 }
 
 /* calendario */
-.wp-cal{ display:grid; grid-template-columns:minmax(0, 1fr) clamp(240px, 26%, 340px); gap:16px; height:calc(100% - 70px); min-height:420px; }
+.wp-head, .wp-note, .wp-cta{ flex:0 0 auto; }
+.wp-cal{ flex:1 1 auto; display:grid; grid-template-columns:minmax(0, 1fr) clamp(240px, 26%, 340px); gap:14px; min-height:380px; }
+/* niente backdrop-filter qui: dentro le pagine che scorrono (trasformate)
+   Chrome lo disegna a strisce. Vetro scuro pieno, uguale in ogni cella. */
 .wp-month{
   display:flex; flex-direction:column; min-height:0; border-radius:18px; overflow:hidden;
-  background:rgba(58,58,64,.42); backdrop-filter:blur(34px) saturate(170%); -webkit-backdrop-filter:blur(34px) saturate(170%);
+  background:rgba(28,28,34,.78); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
 }
-.wp-dow{ display:grid; grid-template-columns:repeat(7, 1fr); padding:10px 0 6px; background:rgba(0,0,0,.18); }
+.wp-dow{ display:grid; grid-template-columns:repeat(7, 1fr); padding:9px 0 7px; background:rgba(0,0,0,.25); flex:0 0 auto; }
 .wp-dow span{ text-align:center; font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:rgba(255,255,255,.55); }
-.wp-days{ flex:1; display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); min-height:0; }
+.wp-days{ flex:1 1 auto; display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); min-height:0; }
 .wp-day{
-  position:relative; display:flex; flex-direction:column; align-items:stretch; gap:2px; min-width:0; min-height:62px;
+  position:relative; display:flex; flex-direction:column; align-items:stretch; gap:2px; min-width:0; min-height:0;
   padding:5px 5px 4px; border:0; border-top:1px solid rgba(255,255,255,.07); border-left:1px solid rgba(255,255,255,.07);
   background:none; color:#fff; text-align:left; cursor:pointer; overflow:hidden; font-family:inherit;
 }
 .wp-day:nth-child(7n+1){ border-left:0; }
-.wp-day:hover{ background:rgba(255,255,255,.05); }
-.wp-day.we{ background:rgba(0,0,0,.06); }
+@media (hover:hover){ .wp-day:hover{ background:rgba(255,255,255,.06); } }
+.wp-day.we{ background:rgba(255,255,255,.025); }
+.wp-day.out{ background:rgba(0,0,0,.18); }
 .wp-day.out{ color:rgba(255,255,255,.32); }
 .wp-day.pick{ background:rgba(255,255,255,.12); }
 .wp-day > b{ align-self:flex-end; font-size:13px; font-weight:500; width:24px; height:24px; display:flex; align-items:center; justify-content:center; border-radius:50%; font-variant-numeric:tabular-nums; }
@@ -596,9 +602,10 @@ body.shape-circle .lib-ic .app-icon, body.shape-circle .lib-app .app-icon, body.
 .wp-day > em{ font-style:normal; font-size:10.5px; color:rgba(255,255,255,.6); padding-left:4px; }
 .wp-day > u{ display:none; }
 .wp-up{
-  min-height:0; overflow-y:auto; border-radius:18px; padding:14px 14px 10px;
-  background:rgba(58,58,64,.42); backdrop-filter:blur(34px) saturate(170%); -webkit-backdrop-filter:blur(34px) saturate(170%);
+  min-height:0; overflow-y:auto; border-radius:18px; padding:14px 14px 10px; scrollbar-width:none;
+  background:rgba(28,28,34,.78); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
 }
+.wp-up::-webkit-scrollbar{ display:none; }
 .wp-up h3{ margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:rgba(255,255,255,.6); font-weight:600; display:flex; align-items:center; justify-content:space-between; }
 .wp-up h3::first-letter{ text-transform:uppercase; }
 .wp-dayhead{ font-size:13px; font-weight:700; margin:12px 0 6px; text-transform:capitalize; }
@@ -613,10 +620,10 @@ body.shape-circle .lib-ic .app-icon, body.shape-circle .lib-app .app-icon, body.
 .wp-art{
   display:flex; flex-direction:column; min-width:0; overflow:hidden; border-radius:16px;
   color:#fff; text-decoration:none; cursor:pointer;
-  background:rgba(58,58,64,.46); backdrop-filter:blur(34px) saturate(170%); -webkit-backdrop-filter:blur(34px) saturate(170%);
+  background:rgba(28,28,34,.78); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
   transition:transform .15s ease, background .15s;
 }
-.wp-art:hover{ transform:translateY(-2px); background:rgba(70,70,78,.55); }
+.wp-art:hover{ transform:translateY(-2px); background:rgba(44,44,52,.86); }
 .wp-art .im{ aspect-ratio:16/9; background:rgba(0,0,0,.3); overflow:hidden; }
 .wp-art .im img{ width:100%; height:100%; object-fit:cover; display:block; }
 .wp-art .tx{ display:flex; flex-direction:column; gap:5px; padding:12px 14px 14px; }
@@ -645,3 +652,77 @@ body.shape-circle .lib-ic .app-icon, body.shape-circle .lib-app .app-icon, body.
   .wp-art.hero .im{ aspect-ratio:16/9; min-height:0; }
   .wp-art.hero b{ font-size:17px; }
 }
+
+/* ============================================================
+   Pulsantini accanto all'orologio: Modifica widget e Impostazioni
+   (compaiono passando sopra; sul touch restano visibili, tenui)
+   ============================================================ */
+.today-top{ position:relative; }
+.today-actions{
+  position:absolute; top:4px; right:0; z-index:2;
+  display:flex; gap:6px;
+  opacity:0; transform:translateY(-2px); transition:opacity .18s ease, transform .18s ease;
+}
+.today-top:hover .today-actions, .today-actions:focus-within{ opacity:1; transform:none; }
+@media (hover:none){ .today-actions{ opacity:.75; transform:none; } }
+.today-act{
+  width:28px; height:28px; border-radius:50%; border:0; cursor:pointer; padding:0;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(58,58,64,.5); color:#fff;
+  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+}
+.today-act:hover{ background:rgba(90,90,98,.7); }
+.today-act svg{ width:15px; height:15px; fill:none; stroke:#fff; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+body.today-overlay .today-actions{ right:50px; top:3px; }
+body.today-overlay .today-act{ width:34px; height:34px; }
+
+/* ============================================================
+   Dock
+   ============================================================ */
+/* con la colonna dei widget la dock si centra sotto le icone, non sopra i widget */
+body.today-pinned #dock-wrap{ left:calc(var(--today-w) + 24px); right:32px; }
+/* icona della Libreria: quattro miniature su vetro, come su iPad */
+.dock-item.system .app-icon.lib-dock{
+  display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; gap:9%; padding:13%;
+  background:rgba(255,255,255,.22);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.3);
+  backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+}
+.dock-item.system:hover .app-icon.lib-dock{ background:rgba(255,255,255,.32); }
+.lib-dock .mini{
+  width:100%; height:100%; border-radius:26%; overflow:hidden;
+  display:flex; align-items:center; justify-content:center;
+  background-size:cover; background-position:center; background-color:rgba(255,255,255,.12);
+}
+.lib-dock .mini img{ width:100%; height:100%; object-fit:cover; }
+.lib-dock .mini.plated img{ width:72%; height:72%; object-fit:contain; }
+.lib-dock .mini .letter{ font-size:calc(var(--dock-size) * .16); font-weight:700; }
+body.shape-squircle .dock-item.system .app-icon.lib-dock{ -webkit-mask-image:var(--squircle); mask-image:var(--squircle); -webkit-mask-size:100% 100%; mask-size:100% 100%; }
+
+/* sul telefono: icone grandi come su iPhone, niente separatori */
+@media (max-width:640px){
+  #dock{ padding:8px; border-radius:calc(var(--dock-radius, 30px) * .9); }
+  #dock .dock-divider{ display:none; }
+  #dock-wrap{ bottom:calc(10px + env(safe-area-inset-bottom)); }
+  .dock-item .dot{ bottom:-5px; width:4px; height:4px; }
+}
+
+/* ============================================================
+   Libreria: "+" per mettere un'app sulla Home
+   ============================================================ */
+.lib-ic, .lib-app{ position:relative; }
+.lib-plus{
+  position:absolute; top:-6px; right:-6px; z-index:2;
+  width:22px; height:22px; border-radius:50%; border:0; cursor:pointer; padding:0;
+  background:#30d158; color:#fff; font-size:17px; font-weight:700; line-height:20px;
+  box-shadow:0 2px 8px rgba(0,0,0,.4);
+  opacity:0; transform:scale(.7); transition:opacity .15s, transform .15s;
+}
+.lib-app .lib-plus{ right:calc(50% - var(--ic) / 2 - 6px); }
+.lib-ic:hover .lib-plus, .lib-app:hover .lib-plus{ opacity:1; transform:none; }
+@media (hover:none){ .lib-plus{ opacity:1; transform:none; } }
+.lib-tohome{
+  border:0; border-radius:999px; padding:6px 12px; cursor:pointer;
+  background:#30d158; color:#fff; font-size:12px; font-weight:600; white-space:nowrap;
+}
+.wf-apps{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }

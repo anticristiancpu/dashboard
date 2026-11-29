@@ -192,6 +192,7 @@ function adopt(s){
   // configurazioni di prima dei widget: parto con un set di base
   state.widgets = Array.isArray(s.widgets) ? s.widgets : seedWidgets();
   migrate(s);
+  if(migrateWidgets()) save();
   // disposizione iPadOS: niente saluto ne' logo sopra le icone (si riattivano dalle impostazioni)
   if(!(s.ui && s.ui.layoutV2)){
     Object.assign(state.ui, { greeting:false, logo:false, layoutV2:true });
@@ -483,10 +484,22 @@ function applyUI(){
 function dockMetrics(){
   const u = state.ui;
   const icons = state.dock.filter(i => i.type !== 'divider').length + DOCK_SYSTEM.length;
-  const divs  = state.dock.filter(i => i.type === 'divider').length + (state.dock.length ? 1 : 0);
-  const avail = window.innerWidth - 16 - 22;            // margini dello schermo + padding della dock
+  const phone = window.innerWidth < 640;
+  // sul telefono i separatori spariscono: lo spazio va alle icone
+  const divs  = phone ? 0 : state.dock.filter(i => i.type === 'divider').length + (state.dock.length ? 1 : 0);
+  // con la colonna dei widget la dock sta sotto le icone, non sopra i widget
+  const side = typeof todayPinned === 'function' && todayPinned()
+    ? (parseFloat(getComputedStyle($('#today')).width) || 320) + 56 : 0;
+  const avail = window.innerWidth - side - (phone ? 16 + 16 : 16 + 22);   // margini + padding della dock
   const need  = (size, gap, dw) => icons * size + (icons + divs - 1) * gap + divs * dw;
   let size = u.dockSize, gap = u.dockGap, divW = u.dividerWidth;
+  if(phone){
+    // come su iPhone: icone grandi, poco spazio fra l'una e l'altra
+    gap = Math.min(gap, 8);
+    const fit = Math.floor((avail - (icons - 1) * gap) / Math.max(1, icons));
+    size = clamp(fit, 46, 64);
+    return { size, gap, divW, scroll: need(size, gap, divW) > avail };
+  }
   if(need(size, gap, divW) > avail){
     gap  = Math.min(gap, 8);
     divW = Math.min(divW, 12);
@@ -637,7 +650,7 @@ function renderGrid(){
     box.className = 'empty-desktop';
     box.innerHTML = '<strong>Nessuna app</strong>' +
       '<span>Fai clic destro (o tieni premuto) sulla scrivania per aggiungere la prima app, ' +
-      'o usa l\'ingranaggio nella dock per le impostazioni.</span>' +
+      'o usa l\'ingranaggio accanto all\'orologio per le impostazioni.</span>' +
       '<button type="button">Aggiungi app</button>';
     box.querySelector('button').addEventListener('click', () => openEditor(null));
     wrap.firstElementChild.appendChild(box);
@@ -685,10 +698,11 @@ function goPage(i, animate = true){
    cosi' aggiunta app e impostazioni restano sempre raggiungibili. */
 const DOCK_SYSTEM = [
   { action:'library', name:'Libreria app',
-    svg:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>' },
-  { action:'settings', name:'Impostazioni',
-    svg:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 010-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 014 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 010 4h-.1a1.6 1.6 0 00-1.5 1z"/>' }
+    svg:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>' }
 ];
+/* l'ingranaggio non sta piu' nella dock: resta l'icona qui sotto per i menu */
+const SETTINGS_SVG = { action:'settings', name:'Impostazioni',
+    svg:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 010-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 014 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 010 4h-.1a1.6 1.6 0 00-1.5 1z"/>' };
 
 const DIVIDER_STYLES = [
   ['line',  'Linea sottile'],
@@ -714,6 +728,15 @@ function dockSystemEl(sys){
   el.dataset.action = sys.action;
   el.innerHTML = '<div class="app-icon"><svg viewBox="0 0 24 24">' + sys.svg + '</svg></div>' +
                  '<div class="tip"></div>';
+  if(sys.action === 'library'){
+    const minis = libraryDockApps();
+    if(minis.length){
+      const ic = el.querySelector('.app-icon');
+      ic.classList.add('lib-dock');
+      ic.innerHTML = '';
+      minis.forEach(a => { const m = document.createElement('div'); m.className = 'app-icon mini'; paintIcon(m, a); ic.appendChild(m); });
+    }
+  }
   el.querySelector('.tip').textContent = sys.name;
   el.addEventListener('click', () => {
     if(sys.action === 'add') openEditor(null);
@@ -1357,6 +1380,8 @@ function openEditor(item, opts = {}){
   $('#f-url').value  = editDraft.url;
   $('#f-newtab').checked = editDraft.newTab;
   $('#f-dock').closest('.check').classList.toggle('hidden', !!item || editDockMode || editLibraryMode);
+  $('#f-home').closest('.check').classList.toggle('hidden', !!item || !editLibraryMode);
+  $('#f-home').checked = true;
   $('#f-dock').checked = false;
   $('#btn-delete').classList.toggle('hidden', !item);
   $('#f-icontext').value = editDraft.icon?.kind === 'text' ? editDraft.icon.text : '';
@@ -1705,7 +1730,7 @@ $('#btn-save').addEventListener('click', () => {
     const item = { id: uid(), type:'app', name, url, newTab: editDraft.newTab, icon: draftIcon(), added: Date.now() };
     if(cat) item.cat = cat;
     if(editDockMode) state.dock.push(item);
-    else if(editLibraryMode) state.library.push(item);
+    else if(editLibraryMode) ($('#f-home').checked ? state.items : state.library).push(item);
     else{
       if(folderOpenId){ const f = state.items.find(i => i.id === folderOpenId); f ? f.items.push(item) : state.items.push(item); }
       else state.items.push(item);

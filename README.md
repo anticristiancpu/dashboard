@@ -52,7 +52,7 @@ conservati tra una sessione e l'altra. Meglio servirla via `http://`.
 | Spostare/togliere un separatore | Si trascina come le icone; click destro → "Rimuovi separatore" |
 | Spaziatura tra le icone | Impostazioni → Dock → "Spaziatura tra le icone" |
 | Stile della dock | Impostazioni → Dock → Stile (Vetro / Scuro / Chiaro / Nessuno, poi regolabile a mano) |
-| Aprire le impostazioni | Pulsante a ingranaggio nella dock, o click destro sulla scrivania |
+| Aprire le impostazioni | Ingranaggio accanto all'orologio (compare passandoci sopra), o click destro sulla scrivania |
 | Cambiare sfondo | Impostazioni → Sfondo (12 preset o un'immagine dal computer) |
 | Cercare / lanciare | `Ctrl` + `K` (o `/`), frecce per scorrere, `Invio` per aprire, `Shift`+`Invio` per aprire in una nuova scheda |
 | Cambiare pagina | Frecce ←/→, rotella del mouse, puntini in basso |
@@ -60,9 +60,9 @@ conservati tra una sessione e l'altra. Meglio servirla via `http://`.
 | Backup | Impostazioni → Esporta / Importa (`.json`, include le immagini caricate) |
 
 Durante il trascinamento, portando il cursore sul bordo dello schermo si passa alla pagina
-successiva o precedente. L'**ingranaggio** in fondo alla dock, dopo un separatore fisso, non si
-puo' spostare ne' rimuovere: le impostazioni restano sempre raggiungibili (anche dal click
-destro sulla scrivania).
+successiva o precedente. In fondo alla dock, dopo un separatore fisso, c'e' sempre l'icona della
+**Libreria app**: non si puo' spostare ne' rimuovere. Con la colonna dei widget la dock si
+centra sotto le icone; sul telefono i separatori spariscono e le icone diventano piu' grandi.
 
 ## Widget
 
@@ -73,14 +73,15 @@ ci si arriva scorrendo verso destra, col puntino quadrato in basso o con la frec
 
 | Azione | Come |
 |---|---|
-| Aggiungere / togliere / riordinare | Pulsante **Modifica** in fondo alla colonna, o Impostazioni → Widget |
+| Aggiungere / togliere / riordinare | Matita accanto all'orologio (compare passandoci sopra), o Impostazioni → Widget |
 | Opzioni di un widget | Click destro sulla scheda (sul telefono: tieni premuta l'intestazione) |
 | Versione estesa | "Mostra di più" nell'intestazione |
 | Aprire l'app collegata | Click sul titolo del widget |
 
 **Funzionano ovunque** (anche con `Dashboard.vbs` o aprendo il file): Calendario (il mese e la
 data), Meteo (Open-Meteo, senza chiave), Suggerimenti di app, Note, Promemoria, Link,
-Orologi del mondo, Conto alla rovescia, Foto, Criptovalute (CoinGecko), Pagina web.
+Orologi del mondo, Conto alla rovescia, Foto, Criptovalute (CoinGecko), Pagina web,
+**App preferite** (quattro app scelte da te fra quelle inserite).
 
 **Hanno bisogno del container** (il browser da solo non puo' interrogare le app):
 
@@ -110,8 +111,8 @@ tutte le app raggruppate per categoria. Sulla Home restano solo quelle che vuoi 
 | Azione | Come |
 |---|---|
 | Togliere un'app dalla Home senza cancellarla | Click destro (o tieni premuto) → **Rimuovi dalla Home**, oppure la ✕ in modalita' modifica |
-| Rimetterla sulla Home | Nella Libreria: click destro (o tieni premuto) → **Aggiungi alla Home** |
-| Aggiungere un'app solo alla Libreria | Pulsante **+** in alto nella Libreria |
+| Rimetterla sulla Home | Nella Libreria: il **+** verde sull'icona, o click destro → **Aggiungi alla Home** |
+| Aggiungere un link | Pulsante **+** in alto nella Libreria (di base va anche sulla Home: togli la spunta per tenerlo solo nella Libreria) |
 | Vedere tutte le app di una categoria | Tocca la casella con le miniature, o il nome della categoria |
 | Cercare | Il campo in alto: elenco alfabetico. `Esc` torna indietro, poi chiude |
 
