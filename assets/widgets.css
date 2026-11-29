@@ -1081,3 +1081,14 @@ body.shape-squircle .dock-item.system .app-icon.lib-dock{ -webkit-mask-image:var
 .gcopy{ display:block; margin:6px 0; padding:6px 9px; border-radius:8px; background:rgba(0,0,0,.35); font-size:12px; user-select:all; word-break:break-all; }
 .gsteps{ margin:0; padding-left:20px; display:flex; flex-direction:column; gap:14px; font-size:14px; line-height:1.45; }
 .gsteps .gbtn{ margin-bottom:6px; }
+
+/* Impostazioni: pagine dopo le app (mostra/nascondi e ordine) */
+.pg-list{ display:flex; flex-direction:column; border-radius:12px; overflow:hidden; background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1); }
+.pg-row{ display:flex; align-items:center; gap:6px; padding:6px 8px 6px 12px; border-top:1px solid rgba(255,255,255,.07); }
+.pg-row:first-child{ border-top:0; }
+.pg-row .check{ flex:1; margin:0; }
+.pg-row .check i{ font-style:normal; margin-right:8px; }
+.pg-row.off .check span{ opacity:.5; }
+.pg-mv{ width:32px; height:32px; border:0; border-radius:8px; cursor:pointer; background:rgba(255,255,255,.08); color:#fff; font-size:15px; }
+.pg-mv:hover:not(:disabled){ background:rgba(255,255,255,.16); }
+.pg-mv:disabled{ opacity:.25; cursor:default; }

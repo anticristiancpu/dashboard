@@ -208,8 +208,10 @@ Per altre caselle Gmail il client resta lo stesso: Client ID e secret vengono ri
 
 Usano i dati del primo widget *Calendario* e del primo widget *Notizie (RSS)* (servono quindi
 il container e i rispettivi indirizzi), ma in versione estesa: due mesi di impegni e fino a 60
-articoli. Se il widget non c'e' ancora, la pagina offre di crearlo. Si nascondono da
-Impostazioni → Widget.
+articoli. Se il widget non c'e' ancora, la pagina offre di crearlo.
+
+In **Impostazioni → Widget → Pagine dopo le app** scegli quali pagine mostrare (spunta) e in
+che ordine (frecce su e giu').
 
 ## Dal telefono
 

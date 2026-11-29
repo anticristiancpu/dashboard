@@ -162,7 +162,7 @@ const DEFAULTS = () => ({
     dividerStyle: 'line', dividerWidth: 11,
     engine: 'https://duckduckgo.com/?q=',
     widgets: true, todayPin: true, statusDots: true, layoutV2: true,
-    pageCal: true, pageMail: true, pageRss: true, newsView: 'mag', mailUnread: false
+    pageCal: true, pageMail: true, pageRss: true, pageOrder: ['calendar', 'mail', 'rss'], newsView: 'mag', mailUnread: false
   },
   items: [],
   dock: [],
@@ -1766,7 +1766,7 @@ function openSettings(){
   bind('#s-greeting', u.greeting); bind('#s-logo', u.logo); bind('#s-clock', u.clock);
   bind('#s-labels', u.labels); bind('#s-searchbar', u.searchbar);
   bind('#s-widgets', u.widgets); bind('#s-todaypin', u.todayPin); bind('#s-statusdots', u.statusDots);
-  bind('#s-pagecal', u.pageCal); bind('#s-pagemail', u.pageMail); bind('#s-pagerss', u.pageRss);
+  renderPagesSetting();
   $('#s-statusdots').disabled = !store.remote;
   bind('#s-dockshow', u.dockShow); bind('#s-docklabels', u.dockLabels); bind('#s-dockmagnify', u.dockMagnify);
   bind('#s-dockborder', u.dockBorder); bind('#s-dockshadow', u.dockShadow); bind('#s-dockdots', u.dockDots);
@@ -1835,7 +1835,7 @@ function onUi(id, key, transform = v => v, live = true){
 onUi('#s-greeting','greeting'); onUi('#s-logo','logo'); onUi('#s-clock','clock');
 onUi('#s-labels','labels'); onUi('#s-searchbar','searchbar');
 onUi('#s-widgets','widgets'); onUi('#s-todaypin','todayPin'); onUi('#s-statusdots','statusDots');
-onUi('#s-pagecal','pageCal'); onUi('#s-pagemail','pageMail'); onUi('#s-pagerss','pageRss');
+
 $('#s-widgetmgr').addEventListener('click', () => { closeSettings(); openWidgetManager(); });
 onUi('#s-dockshow','dockShow'); onUi('#s-docklabels','dockLabels'); onUi('#s-dockmagnify','dockMagnify');
 onUi('#s-blur','blur', Number, false); onUi('#s-dim','dim', Number, false);

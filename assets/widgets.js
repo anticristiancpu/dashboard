@@ -1084,7 +1084,41 @@ function renderSystem(el, w, r){
    del primo widget Calendario e del primo widget Notizie (RSS) della
    colonna, chiesti al server nella versione estesa (?full=1).
    ============================================================ */
-const extraPages = () => [state.ui.pageCal && 'calendar', state.ui.pageMail && 'mail', state.ui.pageRss && 'rss'].filter(Boolean);
+/* le pagine dopo le app: quali mostrare (pageCal/pageMail/pageRss) e in che ordine (pageOrder) */
+const PAGE_KINDS = [['calendar', 'pageCal', 'Calendario', '📅'], ['mail', 'pageMail', 'Mail', '✉️'], ['rss', 'pageRss', 'Notizie', '📰']];
+function pageOrder(){
+  const tutte = PAGE_KINDS.map(p => p[0]);
+  const o = (Array.isArray(state.ui.pageOrder) ? state.ui.pageOrder : []).filter(k => tutte.includes(k));
+  return [...new Set(o.concat(tutte))];
+}
+const extraPages = () => pageOrder().filter(k => state.ui[PAGE_KINDS.find(p => p[0] === k)[1]]);
+/* impostazioni: elenco con spunta e frecce su/giu' */
+function renderPagesSetting(){
+  const box = $('#s-pages');
+  if(!box) return;
+  const ord = pageOrder();
+  box.innerHTML = ord.map((k, i) => {
+    const [, flag, nome, ico] = PAGE_KINDS.find(p => p[0] === k);
+    return `<div class="pg-row${state.ui[flag] ? '' : ' off'}" data-k="${k}">
+      <label class="check"><input type="checkbox" ${state.ui[flag] ? 'checked' : ''}><span><i>${ico}</i>${nome}</span></label>
+      <button type="button" class="pg-mv" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Sposta ${nome} prima">&#8593;</button>
+      <button type="button" class="pg-mv" data-d="1" ${i === ord.length - 1 ? 'disabled' : ''} aria-label="Sposta ${nome} dopo">&#8595;</button></div>`;
+  }).join('');
+  const applica = () => { save(); renderGrid(); renderPagesSetting(); };
+  box.querySelectorAll('.pg-row').forEach(row => {
+    const k = row.dataset.k, flag = PAGE_KINDS.find(p => p[0] === k)[1];
+    row.querySelector('input').addEventListener('change', e => { state.ui[flag] = e.target.checked; applica(); });
+    row.querySelectorAll('.pg-mv').forEach(b => b.addEventListener('click', () => {
+      const o = pageOrder(), i = o.indexOf(k), j = i + Number(b.dataset.d);
+      if(j < 0 || j >= o.length) return;
+      [o[i], o[j]] = [o[j], o[i]];
+      state.ui.pageOrder = o;
+      applica();
+      const btn = $('#s-pages').querySelector(`.pg-row[data-k="${k}"] .pg-mv[data-d="${b.dataset.d}"]`);
+      if(btn && !btn.disabled) btn.focus();
+    }));
+  });
+}
 const pageWidget = kind => state.widgets.find(w => w.type === kind);
 let calOffset = 0, calPick = null;            // mese mostrato (0 = corrente), giorno scelto
 
