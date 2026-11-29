@@ -135,7 +135,10 @@ Dopo le pagine delle app, scorrendo, ci sono due pagine a tutto schermo:
   piu' tenui (lo ricorda il browser).
 
 Se il calendario o i feed stanno su un tuo server con un certificato autofirmato, attiva
-"Ignora il certificato HTTPS" nelle impostazioni del widget.
+"Ignora il certificato HTTPS" nelle impostazioni del widget. Se e' protetto da password
+(Nextcloud, Radicale, Baikal, FreshRSS...) inserisci utente e password nel widget: con
+Nextcloud serve una "password per le app" e l'indirizzo
+`https://tuo-cloud/remote.php/dav/calendars/UTENTE/NOME-CALENDARIO?export`.
 
 Usano i dati del primo widget *Calendario* e del primo widget *Notizie (RSS)* (servono quindi
 il container e i rispettivi indirizzi), ma in versione estesa: due mesi di impegni e fino a 60

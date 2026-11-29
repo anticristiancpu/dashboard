@@ -85,7 +85,10 @@ function request(url, opt = {}){
       res.on('end', () => {
         const hops = opt.hops || 0;
         if(opt.follow && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 4){
-          return resolve(request(new URL(res.headers.location, u).href, { ...opt, hops: hops + 1 }));
+          const dove = new URL(res.headers.location, u);
+          const h = { ...(opt.headers || {}) };
+          if(dove.host !== u.host) delete h.Authorization;     // la password non va a un altro sito
+          return resolve(request(dove.href, { ...opt, headers: h, hops: hops + 1 }));
         }
         resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString('utf8') });
       });
@@ -580,7 +583,7 @@ H.rss = async w => {
   const errori = [];
   await Promise.all(feed.map(async u => {
     try{
-      const r = check(await request(u, { ...tls(w), follow: true, timeout: 15000, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' } }));
+      const r = check(await request(u, { ...tls(w), follow: true, timeout: 15000, headers: { Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*', ...basic(w.opts.username, sec(w, 'password')) } }));
       tutti.push(...parseFeed(r.text));
     }catch(e){ errori.push(u.replace(/^https?:\/\//, '').split('/')[0] + ': ' + e.message); }
   }));
@@ -722,7 +725,17 @@ H.ical = async w => {
   const tz = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const tutti = [];
   await Promise.all(urls.map(async (u, i) => {
-    const r = check(await request(u, { ...tls(w), follow: true, max: 15e6, timeout: 12000, headers: { Accept: 'text/calendar, */*' } }));
+    const r = await request(u, { ...tls(w), follow: true, max: 15e6, timeout: 12000,
+      headers: { Accept: 'text/calendar, */*', ...basic(w.opts.username, sec(w, 'password')) } });
+    if(r.status === 401 || r.status === 403){
+      throw new Error(w.opts.username
+        ? 'il server del calendario rifiuta utente e password (' + r.status + '). Con Nextcloud usa una "password per le app", non quella di accesso.'
+        : 'il calendario e\' protetto (' + r.status + '): inserisci utente e password nelle impostazioni del widget, oppure usa un link pubblico di condivisione.');
+    }
+    check(r);
+    if(!/BEGIN:VCALENDAR/.test(r.text.slice(0, 2000))){
+      throw new Error('a quell\'indirizzo non c\'e\' un calendario iCal (e\' arrivata una pagina web: forse il link della pagina invece di quello di esportazione).');
+    }
     parseIcs(r.text, from, to, tz).forEach(e => tutti.push({ ...e, cal: i }));
   }));
   tutti.sort((a, b) => a.start - b.start);

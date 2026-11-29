@@ -80,7 +80,10 @@ WT.calendar = {
       ph: 'https://calendar.google.com/calendar/ical/.../basic.ics',
       help: 'Google Calendar: Impostazioni → il tuo calendario → "Indirizzo segreto in formato iCal". iCloud: condividi il calendario come "Calendario pubblico". Restano sul server, non nel browser.' },
     { k: 'days', label: 'Giorni di impegni da mostrare', type: 'number', def: 14 },
-    { ...F_TLS, help: 'Serve per un calendario sul tuo server (Nextcloud, Radicale...) con un certificato autofirmato.' }
+    { k: 'username', label: 'Utente (solo per calendari protetti)', type: 'text',
+      help: 'Nextcloud, Radicale, Baikal... Per Nextcloud l\'indirizzo e\' del tipo https://tuo-cloud/remote.php/dav/calendars/UTENTE/personal?export e come password serve una "password per le app" (Impostazioni personali → Sicurezza).' },
+    { k: 'password', label: 'Password (o password per le app)', type: 'secret' },
+    { ...F_TLS, help: 'Serve per un calendario sul tuo server con un certificato autofirmato.' }
   ],
   load: async w => (store.remote && w.secret && w.secret.urls) ? serverData(w) : null,
   render: renderCalendar
@@ -181,6 +184,8 @@ WT.rss = {
   fields: [
     { k: 'feeds', label: 'Indirizzi dei feed, uno per riga', type: 'textarea', ph: 'https://www.ansa.it/sito/ansait_rss.xml', req: true },
     { k: 'limit', label: 'Quanti articoli', type: 'number', def: 8 },
+    { k: 'username', label: 'Utente (solo per feed protetti, es. FreshRSS)', type: 'text' },
+    { k: 'password', label: 'Password', type: 'secret' },
     F_TLS
   ],
   load: serverData, render: (el, w, r) => renderStats(el, w, r, 3)
