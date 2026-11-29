@@ -134,7 +134,8 @@ WT.photos = {
   desc: 'Immagini a rotazione (dal tuo server o da internet)',
   fields: [
     { k: 'urls', label: 'Indirizzi delle immagini, uno per riga', type: 'textarea', req: true },
-    { k: 'every', label: 'Cambia ogni (secondi)', type: 'number', def: 20 },
+    { k: 'mode', label: 'Aspetto', type: 'select', opts: [['grid', 'Fila di miniature (come iPadOS)'], ['slide', 'Una grande, a rotazione']], def: 'grid' },
+    { k: 'every', label: 'Cambia ogni (secondi, solo a rotazione)', type: 'number', def: 20 },
     { k: 'height', label: 'Altezza (px)', type: 'number', def: 170 }
   ],
   render: renderPhotos
@@ -271,6 +272,11 @@ function todayLayout(){
   document.body.classList.toggle('today-overlay', on && !pin);
   $('#today').classList.toggle('hidden', !on);
   if(!on || pin) document.body.classList.remove('today-open');
+  // con la colonna fissa la barra di ricerca sale sotto la data, come nella vista Oggi;
+  // altrimenti torna sopra la dock
+  const s = $('#search'), slot = $('#today-search');
+  if(pin && s.parentElement !== slot) slot.appendChild(s);
+  else if(!pin && s.parentElement === slot) $('#desktop').appendChild(s);
 }
 function openToday(){
   if(!todayOverlay()) return;
@@ -328,7 +334,7 @@ function cardEl(w){
   const link = def.link && safeUrl(def.link(w));
   el.innerHTML = `<header class="whead">${iconHtml(w, def)}
       <span class="wtitle${link ? ' linked' : ''}"></span>
-      ${def.expandable ? `<button class="wmore">${w.expanded ? 'Mostra meno' : 'Mostra di più'}</button>` : ''}
+      ${def.expandable ? `<button class="wmore" aria-label="${w.expanded ? 'Mostra meno' : 'Mostra di più'}" title="${w.expanded ? 'Mostra meno' : 'Mostra di più'}">&#8250;</button>` : ''}
     </header><div class="wbody"></div>`;
   el.querySelector('.wtitle').textContent = wName(w);
   if(link) el.querySelector('.wtitle').addEventListener('click', () => openUrl(link));
@@ -680,7 +686,7 @@ function renderCalendar(el, w, r){
   const evs = ((r.data && r.data.events) || []).map(e => ({ ...e, d: evDate(e), fine: e.allDay ? null : new Date(e.end) }))
     .filter(e => e.allDay ? e.d >= oggi || (e.d.getTime() + (e.end - e.start)) > oggi.getTime() : e.fine > now)
     .sort((a, b) => a.d - b.d);
-  const COL = ['#ff453a', '#0a84ff', '#30d158', '#ff9f0a', '#bf5af2', '#64d2ff'];
+  const COL = ['#bf5af2', '#0a84ff', '#30d158', '#ff9f0a', '#bf5af2', '#64d2ff'];
   const riga = e => `<div class="wev"><i style="background:${COL[e.cal % COL.length]}"></i><div class="col">
       <div class="t">${esc(e.title)}</div>
       <div class="s">${sameDay(e.d, now) ? '' : esc(dayLabel(e.d)) + ' · '}${e.allDay ? 'Tutto il giorno' : esc(hhmm(e.d)) + (e.fine && e.fine - e.d > 0 ? '–' + esc(hhmm(e.fine)) : '')}${e.where ? ' · ' + esc(e.where) : ''}</div></div></div>`;
@@ -688,9 +694,12 @@ function renderCalendar(el, w, r){
     ? `<div class="s">${store.remote ? 'Collega un calendario dalle impostazioni del widget' : 'Nessun calendario collegato'}</div>`
     : (r.error ? `<div class="s warn">${esc(r.error)}</div>` : `<div class="s">${r.data ? 'Nessun impegno in arrivo' : 'Caricamento...'}</div>`);
 
-  let h = `<div class="wcal-top"><div class="wcal-day"><span>${esc(now.toLocaleDateString('it-IT', { weekday: 'long' }))}</span><b>${now.getDate()}</b></div>
-    <div class="wcal-next">${evs.length ? evs.slice(0, w.expanded ? 0 : 3).map(riga).join('') : nessuno}</div></div>`;
-  if(w.expanded){
+  // compatto: solo i prossimi impegni, come "Prossimo" di iPadOS
+  let h = '';
+  if(!w.expanded) h = `<div class="wcal-next">${evs.length ? evs.slice(0, 2).map(riga).join('') : nessuno}</div>`;
+  else{
+    h = `<div class="wcal-top"><div class="wcal-day"><span>${esc(now.toLocaleDateString('it-IT', { weekday: 'long' }))}</span><b>${now.getDate()}</b></div>
+      <div class="wcal-next">${evs.length ? '' : nessuno}</div></div>`;
     const y = now.getFullYear(), m = now.getMonth();
     const primo = (new Date(y, m, 1).getDay() + 6) % 7, giorni = new Date(y, m + 1, 0).getDate();
     const conEventi = new Set(evs.filter(e => e.d.getMonth() === m && e.d.getFullYear() === y).map(e => e.d.getDate()));
@@ -740,9 +749,11 @@ function renderWeather(el, w, r){
   const { geo, d } = r.data, c = d.current, dl = d.daily;
   const now = wmo(c.weather_code, c.is_day);
   const T = v => Math.round(v) + '°';
+  const pioggia = dl.precipitation_probability_max ? dl.precipitation_probability_max[0] : null;
   let h = `<div class="wwx"><div class="wwx-ico">${now.i}</div><div class="col">
-      <div class="t">${esc(geo.name || w.opts.city || '')}</div><div class="s">${esc(now.t)}</div></div>
-    <div class="wwx-temp"><b>${T(c.temperature_2m)}</b><span>Max ${T(dl.temperature_2m_max[0])} · Min ${T(dl.temperature_2m_min[0])}</span></div></div>`;
+      <div class="t">${esc(geo.name || w.opts.city || '')}</div><div class="s">${esc(now.t)}</div>
+      ${pioggia != null ? `<div class="s">Pioggia: ${pioggia}%</div>` : ''}</div>
+    <div class="wwx-temp"><b>${T(c.temperature_2m)}</b><span>${T(dl.temperature_2m_max[0])} / ${T(dl.temperature_2m_min[0])}</span></div></div>`;
   if(w.expanded){
     const k = d.hourly.time.indexOf(c.time.slice(0, 13) + ':00');
     const start = k < 0 ? 0 : k;
@@ -835,7 +846,7 @@ function renderLinks(el, w){
   const n = w.expanded ? ls.length : Math.min(ls.length, 6);
   el.innerHTML = '<div class="wlinks">' + ls.slice(0, n).map((l, i) => {
     const fav = l.host && !isPrivateHost(l.host) ? `<img src="https://icons.duckduckgo.com/ip3/${esc(l.host)}.ico" alt="" onerror="this.remove()">` : '';
-    return `<button data-i="${i}"><span class="fi" style="background:${autoColor(l.name)}">${esc(l.name.slice(0, 1).toUpperCase())}${fav}</span><span class="n">${esc(l.name)}</span></button>`;
+    return `<button data-i="${i}" style="--c:${autoColor(l.name)}"><span class="fi">${esc(l.name.slice(0, 1).toUpperCase())}${fav}</span><span class="n">${esc(l.name)}</span></button>`;
   }).join('') + '</div>' + (ls.length > n ? `<div class="wfoot">Altri ${ls.length - n}</div>` : '');
   el.querySelectorAll('.wlinks button').forEach(b => b.addEventListener('click', () => {
     const u = ls[+b.dataset.i].url;
@@ -888,6 +899,11 @@ const photoTimers = new Map();
 function renderPhotos(el, w){
   const urls = lines(w.opts.urls).map(safeUrl).filter(Boolean);
   if(!urls.length){ el.innerHTML = hint('Aggiungi gli indirizzi delle immagini'); return; }
+  if((w.opts.mode || 'grid') === 'grid'){
+    el.innerHTML = '<div class="wthumbs">' + urls.slice(0, 8).map((u, i) =>
+      `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}" alt="" loading="lazy"></a>`).join('') + '</div>';
+    return;
+  }
   const hgt = Math.max(80, +w.opts.height || 170);
   el.innerHTML = `<div class="wphoto" style="height:${hgt}px"><img alt=""><img alt=""></div>`;
   const [a, b] = el.querySelectorAll('img');

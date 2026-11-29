@@ -154,14 +154,14 @@ const DEFAULTS = () => ({
   wallpaper: { preset: 'aurora', image: null },
   ui: {
     blur: 0, dim: 12, iconSize: 86, cols: 7, rows: 2,
-    labels: true, greeting: true, logo: true, clock: false, searchbar: true, autoGrid: true,
+    labels: true, greeting: false, logo: false, clock: false, searchbar: true, autoGrid: true,
     plate: 'auto', shape: 'squircle', logoFill: 66,
     dockShow: true, dockLabels: true, dockMagnify: true, dockSize: 54, dockGap: 10,
     dockStyle: 'ipad', dockColor: '#ffffff', dockOpacity: 36, dockBlur: 36,
     dockRadius: 30, dockIcon: 23, dockBorder: true, dockShadow: true, dockDots: true,
     dividerStyle: 'line', dividerWidth: 11,
     engine: 'https://duckduckgo.com/?q=',
-    widgets: true, todayPin: true, statusDots: true
+    widgets: true, todayPin: true, statusDots: true, layoutV2: true
   },
   items: [],
   dock: [],
@@ -189,6 +189,11 @@ function adopt(s){
   // configurazioni di prima dei widget: parto con un set di base
   state.widgets = Array.isArray(s.widgets) ? s.widgets : seedWidgets();
   migrate(s);
+  // disposizione iPadOS: niente saluto ne' logo sopra le icone (si riattivano dalle impostazioni)
+  if(!(s.ui && s.ui.layoutV2)){
+    Object.assign(state.ui, { greeting:false, logo:false, layoutV2:true });
+    save();
+  }
 }
 function load(){
   try{
@@ -425,6 +430,10 @@ function shade(hex, amt){
 function applyUI(){
   const u = state.ui;
   todayLayout();
+  // niente da mostrare sopra le icone: la griglia parte dall'alto, alla stessa altezza dell'ora
+  $('#hero').classList.toggle('hidden', !u.logo && !u.greeting && (!u.clock || todayPinned() || window.innerWidth <= 640));
+  // icone su "posti" fissi, distribuiti su tutto lo spazio, come su iPad e iPhone
+  document.body.classList.toggle('slot-grid', todayPinned() || window.innerWidth < 640);
   const root = document.documentElement.style;
   const m = gridMetrics();
   root.setProperty('--icon', m.icon + 'px');
