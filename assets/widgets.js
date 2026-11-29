@@ -767,16 +767,39 @@ function renderCalendar(el, w, r){
     .filter(e => e.allDay ? e.d >= oggi || (e.d.getTime() + (e.end - e.start)) > oggi.getTime() : e.fine > now)
     .sort((a, b) => a.d - b.d);
   const COL = ['#bf5af2', '#0a84ff', '#30d158', '#ff9f0a', '#bf5af2', '#64d2ff'];
+  let conGiorno = true;                  // nei gruppi Oggi/Domani il giorno e' gia' nel titolo
   const riga = e => `<div class="wev"><i style="background:${COL[e.cal % COL.length]}"></i><div class="col">
       <div class="t">${esc(e.title)}</div>
-      <div class="s">${sameDay(e.d, now) ? '' : esc(dayLabel(e.d)) + ' · '}${e.allDay ? 'Tutto il giorno' : esc(hhmm(e.d)) + (e.fine && e.fine - e.d > 0 ? '–' + esc(hhmm(e.fine)) : '')}${e.where ? ' · ' + esc(e.where) : ''}</div></div></div>`;
+      <div class="s">${conGiorno && !sameDay(e.d, now) ? esc(dayLabel(e.d)) + ' · ' : ''}${e.allDay ? 'Tutto il giorno' : esc(hhmm(e.d)) + (e.fine && e.fine - e.d > 0 ? '–' + esc(hhmm(e.fine)) : '')}${e.where ? ' · ' + esc(e.where) : ''}</div></div></div>`;
   const nessuno = !(w.secret && w.secret.urls)
     ? `<div class="s">${store.remote ? 'Collega un calendario dalle impostazioni del widget' : 'Nessun calendario collegato'}</div>`
     : (r.error ? `<div class="s warn">${esc(r.error)}</div>` : `<div class="s">${r.data ? 'Nessun impegno in arrivo' : 'Caricamento...'}</div>`);
 
-  // compatto: solo i prossimi impegni, come "Prossimo" di iPadOS
+  // impegni di oggi e di domani, divisi per giorno (un evento di piu' giorni gia' iniziato conta per oggi)
+  const domani = new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() + 1);
+  const giornoDi = e => e.d < oggi ? oggi : new Date(e.d.getFullYear(), e.d.getMonth(), e.d.getDate());
+  const diOggi = evs.filter(e => sameDay(giornoDi(e), oggi)), diDomani = evs.filter(e => sameDay(giornoDi(e), domani));
+  const gruppi = max => {
+    conGiorno = false;
+    let out = '', n = 0;
+    [['Oggi', diOggi], ['Domani', diDomani]].forEach(([nome, lista]) => {
+      if(n >= max) return;
+      const vis = lista.slice(0, max - n);
+      n += vis.length;
+      out += `<div class="wcal-gh">${nome}</div>` + (vis.length ? vis.map(riga).join('') : '<div class="s">Nessun impegno</div>');
+      if(lista.length > vis.length) out += `<div class="s">+${lista.length - vis.length} altri</div>`;
+    });
+    conGiorno = true;
+    return out;
+  };
+
+  // compatto: oggi e domani; se sono liberi entrambi, i prossimi impegni
   let h = '';
-  if(!w.expanded) h = `<div class="wcal-next">${evs.length ? evs.slice(0, 2).map(riga).join('') : nessuno}</div>`;
+  if(!w.expanded){
+    const altri = evs.filter(e => giornoDi(e) > domani);
+    h = `<div class="wcal-next">${diOggi.length || diDomani.length ? gruppi(5)
+      : evs.length ? '<div class="wcal-gh">Prossimi</div>' + altri.slice(0, 2).map(riga).join('') : nessuno}</div>`;
+  }
   else{
     h = `<div class="wcal-top"><div class="wcal-day"><span>${esc(now.toLocaleDateString('it-IT', { weekday: 'long' }))}</span><b>${now.getDate()}</b></div>
       <div class="wcal-next">${evs.length ? '' : nessuno}</div></div>`;
@@ -787,7 +810,10 @@ function renderCalendar(el, w, r){
       ['L', 'M', 'M', 'G', 'V', 'S', 'D'].map(x => `<span class="h">${x}</span>`).join('') + '<span></span>'.repeat(primo);
     for(let d = 1; d <= giorni; d++) g += `<span class="${d === now.getDate() ? 'on' : ''}${conEventi.has(d) ? ' ev' : ''}">${d}</span>`;
     h += g + '</div></div>';
-    if(evs.length) h += '<div class="wcal-list">' + evs.slice(0, 12).map(riga).join('') + '</div>';
+    if(evs.length){
+      const dopo = evs.filter(e => giornoDi(e) > domani).slice(0, 8);
+      h += '<div class="wcal-list">' + gruppi(12) + (dopo.length ? '<div class="wcal-gh">Prossimi giorni</div>' + dopo.map(riga).join('') : '') + '</div>';
+    }
   }
   el.innerHTML = h;
 }
