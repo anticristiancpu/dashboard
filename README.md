@@ -102,6 +102,38 @@ Se un'app non risponde, il widget lo dice in chiaro (password errata, porta sbag
 host che il container non risolve...). Nota: dentro Docker i nomi `.local` spesso non si
 risolvono; in quel caso usa l'indirizzo IP.
 
+## Libreria app
+
+Come su iPad: il pulsante con i quattro quadratini nella dock apre la **Libreria app**, con
+tutte le app raggruppate per categoria. Sulla Home restano solo quelle che vuoi tu.
+
+| Azione | Come |
+|---|---|
+| Togliere un'app dalla Home senza cancellarla | Click destro (o tieni premuto) → **Rimuovi dalla Home**, oppure la ✕ in modalita' modifica |
+| Rimetterla sulla Home | Nella Libreria: click destro (o tieni premuto) → **Aggiungi alla Home** |
+| Aggiungere un'app solo alla Libreria | Pulsante **+** in alto nella Libreria |
+| Vedere tutte le app di una categoria | Tocca la casella con le miniature, o il nome della categoria |
+| Cercare | Il campo in alto: elenco alfabetico. `Esc` torna indietro, poi chiude |
+
+Le categorie vengono, in quest'ordine: dal campo **Categoria** nella scheda dell'app, dal nome
+della cartella della Home che la contiene, dal riconoscimento automatico delle app
+self-hosted piu' comuni (Media, Download, Rete, Sistema, Casa, AI...), altrimenti "Altre".
+In cima ci sono sempre **Suggerimenti** (le piu' usate) e **Aggiunte di recente**.
+Le app che stanno solo nella Libreria si trovano anche con la ricerca della Home.
+
+## Pagine Calendario e Notizie
+
+Dopo le pagine delle app, scorrendo, ci sono due pagine a tutto schermo:
+
+- **Calendario**: il mese intero con gli impegni scritti dentro i giorni, le frecce per
+  cambiare mese e la colonna dei **prossimi eventi**; toccando un giorno si vedono i suoi.
+- **Notizie**: gli articoli dei feed RSS a schede, con immagine e anteprima del testo.
+
+Usano i dati del primo widget *Calendario* e del primo widget *Notizie (RSS)* (servono quindi
+il container e i rispettivi indirizzi), ma in versione estesa: due mesi di impegni e fino a 60
+articoli. Se il widget non c'e' ancora, la pagina offre di crearlo. Si nascondono da
+Impostazioni → Widget.
+
 ## Dal telefono
 
 | Azione | Come |
@@ -289,6 +321,7 @@ assets/app.js         stato, rendering, drag & drop, impostazioni
 assets/icons.js       sorgenti delle librerie di icone, sfondi predefiniti, app di esempio
 assets/widgets.js     widget: catalogo, colonna "Oggi", galleria ed editor
 assets/widgets.css    aspetto dei widget
+assets/library.js     Libreria app: categorie, Home <-> Libreria
 Dashboard.vbs         Windows: avvio senza finestre (doppio clic qui)
 dashboard-server.ps1  Windows: server locale + icona nella barra delle applicazioni
 server.js             container: file statici + configurazione condivisa

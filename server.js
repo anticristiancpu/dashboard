@@ -80,7 +80,7 @@ async function api(req, res, url){
   const rotta = url.pathname;
 
   if(req.method === 'GET' && (rotta === '/api/status' || rotta === '/api/system' || rotta.startsWith('/api/widget/'))){
-    const out = await widgets.handle(rotta, leggiConfig() || {}, DATA);
+    const out = await widgets.handle(rotta, leggiConfig() || {}, DATA, url.searchParams.get('full') === '1');
     if(out) return json(res, 200, out);
   }
 

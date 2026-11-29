@@ -520,7 +520,7 @@ function addWidget(v){
     return;
   }
   state.widgets.push(w);
-  save(); closeWidgetDialogs(); renderToday();
+  save(); closeWidgetDialogs(); renderToday(); renderGrid();
   if(todayOverlay()) openToday();
   toast(`Widget "${wName(w)}" aggiunto`);
 }
@@ -597,11 +597,11 @@ function openWidgetEditor(w, cfg = {}){
     else if(w.type === 'weather' && next.city !== w.opts.city){ delete next.lat; delete next.lon; delete next.place; }
     w.opts = next; w.secret = sec;
     if(cfg.isNew) state.widgets.push(w);
-    WR.delete(w.id);
+    WR.delete(w.id); WR.delete('full:' + w.id);
     save();
     if(store.remote) await pushConfig(true);         // il server deve avere le chiavi prima di chiedergli i dati
     cfg.back ? cfg.back() : closeWidgetDialogs();
-    renderToday();
+    renderToday(); renderGrid();
     if(cfg.isNew){ if(todayOverlay()) openToday(); toast(`Widget "${wName(w)}" aggiunto`); }
   });
 }
@@ -994,6 +994,185 @@ function renderSystem(el, w, r){
 }
 
 /* ============================================================
+   Pagine "Calendario" e "Notizie"
+   Stanno dopo le pagine delle app e mostrano, a tutto schermo, i dati
+   del primo widget Calendario e del primo widget Notizie (RSS) della
+   colonna, chiesti al server nella versione estesa (?full=1).
+   ============================================================ */
+const extraPages = () => [state.ui.pageCal && 'calendar', state.ui.pageRss && 'rss'].filter(Boolean);
+const pageWidget = kind => state.widgets.find(w => w.type === kind);
+let calOffset = 0, calPick = null;            // mese mostrato (0 = corrente), giorno scelto
+
+function appendExtraPages(wrap){
+  extraPages().forEach(kind => {
+    const pg = document.createElement('div');
+    pg.className = 'page wpage';
+    pg.dataset.kind = kind;
+    pg.innerHTML = '<div class="wpage-in"></div>';
+    wrap.appendChild(pg);
+    paintPage(kind);
+  });
+}
+async function pLoad(kind, force){
+  const w = pageWidget(kind);
+  if(!w || !store.remote) return;
+  if(kind === 'calendar' && !(w.secret && w.secret.urls)) return;
+  const key = 'full:' + w.id;
+  let r = WR.get(key);
+  if(!r){ r = {}; WR.set(key, r); }
+  if(r.busy) return;
+  if(!force && r.t && Date.now() - r.t < (kind === 'rss' ? 900 : 600) * 1000) return;
+  r.busy = true;
+  try{
+    const res = await fetch(API + 'widget/' + encodeURIComponent(w.id) + '?full=1', { cache: 'no-store' });
+    const j = await res.json();
+    if(!j.ok) throw new Error(j.error || 'errore');
+    r.data = j.data; r.error = null;
+  }catch(e){ r.error = e.message || String(e); }
+  r.t = Date.now(); r.busy = false;
+  paintPage(kind);
+}
+function paintPage(kind){
+  const pg = document.querySelector(`.wpage[data-kind="${kind}"] .wpage-in`);
+  if(!pg) return;
+  const w = pageWidget(kind);
+  const r = w ? (WR.get('full:' + w.id) || {}) : {};
+  if(w && !r.t && !r.busy) setTimeout(() => pLoad(kind), 0);
+  const scroll = pg.scrollTop;
+  if(kind === 'calendar') renderCalPage(pg, w, r);
+  else renderNewsPage(pg, w, r);
+  pg.scrollTop = scroll;
+}
+function pageHead(title, sub, w, extra = ''){
+  return `<div class="wp-head"><div class="wp-title"><h2>${esc(title)}</h2>${sub ? `<span>${sub}</span>` : ''}</div>
+    <div class="wp-tools">${extra}${w ? '<button class="wp-btn" data-act="reload" title="Aggiorna" aria-label="Aggiorna">&#8635;</button><button class="wp-btn" data-act="edit" title="Impostazioni" aria-label="Impostazioni">&#9881;</button>' : ''}</div></div>`;
+}
+function pageCta(kind, msg){
+  return `<div class="wp-cta"><span>${esc(msg)}</span><button class="wp-btn big" data-act="add-${kind}">${kind === 'calendar' ? 'Collega un calendario' : 'Aggiungi i feed RSS'}</button></div>`;
+}
+function bindPage(el, kind, w){
+  el.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const a = b.dataset.act;
+    if(a === 'reload') pLoad(kind, true);
+    if(a === 'edit' && w) openWidgetEditor(w);
+    if(a.startsWith('add-')){
+      if(w) return openWidgetEditor(w);
+      const nw = { id: uid(), type: kind, expanded: false, opts: {}, secret: {} };
+      WT[kind].fields.forEach(f => { if(f.def !== undefined) nw.opts[f.k] = f.def; });
+      openWidgetEditor(nw, { isNew: true });
+    }
+    if(a === 'prev'){ calOffset--; calPick = null; paintPage('calendar'); }
+    if(a === 'next'){ calOffset++; calPick = null; paintPage('calendar'); }
+    if(a === 'today'){ calOffset = 0; calPick = null; paintPage('calendar'); }
+  }));
+}
+
+/* ---- calendario a mese intero + prossimi eventi ---- */
+function renderCalPage(el, w, r){
+  const now = new Date();
+  const base = new Date(now.getFullYear(), now.getMonth() + calOffset, 1);
+  const y = base.getFullYear(), m = base.getMonth();
+  const COL = ['#bf5af2', '#0a84ff', '#30d158', '#ff9f0a', '#ff375f', '#64d2ff'];
+  const evs = ((r.data && r.data.events) || []).map(e => {
+    const d = evDate(e);
+    const fine = e.allDay ? new Date(d.getTime() + Math.max(864e5, e.end - e.start) - 1) : new Date(e.end);
+    return { ...e, d, fine, col: COL[(e.cal || 0) % COL.length] };
+  });
+  // eventi per giorno (anche quelli che durano piu' giorni)
+  const perGiorno = new Map();
+  const k = d => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+  evs.forEach(e => {
+    const g = new Date(e.d.getFullYear(), e.d.getMonth(), e.d.getDate());
+    for(let i = 0; i < 40 && g <= e.fine; i++){
+      if(!perGiorno.has(k(g))) perGiorno.set(k(g), []);
+      perGiorno.get(k(g)).push(e);
+      g.setDate(g.getDate() + 1);
+    }
+  });
+
+  let stato = '';
+  if(!w) stato = pageCta('calendar', 'Per vedere gli impegni serve un widget Calendario con un indirizzo iCal (Google, iCloud, Outlook, Nextcloud).');
+  else if(!store.remote) stato = '<div class="wp-note">Gli impegni arrivano dal server del container: qui c\'e\' solo il calendario.</div>';
+  else if(!(w.secret && w.secret.urls)) stato = pageCta('calendar', 'Nessun calendario collegato.');
+  else if(r.error) stato = `<div class="wp-note warn">Non riesco a leggere il calendario: ${esc(r.error)}</div>`;
+
+  const titolo = base.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+  const nav = `<div class="wp-nav"><button class="wp-btn" data-act="prev" aria-label="Mese precedente">&#8249;</button>
+    <button class="wp-btn txt" data-act="today">Oggi</button><button class="wp-btn" data-act="next" aria-label="Mese successivo">&#8250;</button></div>`;
+
+  // griglia del mese, dal lunedi'
+  const primo = (base.getDay() + 6) % 7;
+  const start = new Date(y, m, 1 - primo);
+  const settimane = Math.ceil((primo + new Date(y, m + 1, 0).getDate()) / 7);
+  let g = '<div class="wp-month"><div class="wp-dow">' + ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'].map(x => `<span>${x}</span>`).join('') + '</div>';
+  g += `<div class="wp-days" style="grid-template-rows:repeat(${settimane}, minmax(0, 1fr))">`;
+  for(let i = 0; i < settimane * 7; i++){
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const lista = perGiorno.get(k(d)) || [];
+    const cls = ['wp-day', d.getMonth() !== m ? 'out' : '', sameDay(d, now) ? 'today' : '', calPick && sameDay(d, calPick) ? 'pick' : '', (d.getDay() + 6) % 7 > 4 ? 'we' : ''].filter(Boolean).join(' ');
+    g += `<button class="${cls}" data-day="${d.getFullYear()}-${d.getMonth()}-${d.getDate()}"><b>${d.getDate()}</b>` +
+      lista.slice(0, 3).map(e => `<i style="--c:${e.col}" class="${e.allDay ? 'all' : ''}">${e.allDay ? '' : esc(hhmm(e.d)) + ' '}${esc(e.title)}</i>`).join('') +
+      (lista.length > 3 ? `<em>+${lista.length - 3}</em>` : '') + (lista.length ? `<u>${lista.slice(0, 4).map(e => `<s style="background:${e.col}"></s>`).join('')}</u>` : '') + '</button>';
+  }
+  g += '</div></div>';
+
+  // colonna degli eventi: il giorno scelto, oppure i prossimi
+  const oggi0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let elenco, titoloElenco;
+  if(calPick){
+    elenco = perGiorno.get(k(calPick)) || [];
+    titoloElenco = calPick.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  }else{
+    elenco = evs.filter(e => e.fine >= (e.allDay ? oggi0 : now)).sort((a, b) => a.d - b.d).slice(0, 40);
+    titoloElenco = 'Prossimi eventi';
+  }
+  let lst = `<aside class="wp-up"><h3>${esc(titoloElenco)}${calPick ? '<button class="wp-link" data-act="today">Tutti i prossimi</button>' : ''}</h3>`;
+  if(!elenco.length) lst += `<div class="wp-note">${r.data ? (calPick ? 'Nessun impegno in questo giorno' : 'Nessun impegno in arrivo') : (w && store.remote && w.secret && w.secret.urls ? 'Caricamento...' : '—')}</div>`;
+  let ultimo = '';
+  elenco.forEach(e => {
+    const giorno = calPick ? '' : dayLabel(e.d < oggi0 ? oggi0 : e.d);
+    if(giorno && giorno !== ultimo){ lst += `<div class="wp-dayhead">${esc(giorno)}</div>`; ultimo = giorno; }
+    lst += `<div class="wp-ev" style="--c:${e.col}"><i></i><div class="col"><div class="t">${esc(e.title)}</div>
+      <div class="s">${e.allDay ? 'Tutto il giorno' : esc(hhmm(e.d)) + (e.fine - e.d > 0 ? ' – ' + esc(hhmm(e.fine)) : '')}${e.where ? ' · ' + esc(e.where) : ''}</div></div></div>`;
+  });
+  lst += '</aside>';
+
+  el.innerHTML = pageHead('Calendario', esc(titolo), w, nav) + stato + `<div class="wp-cal">${g}${lst}</div>`;
+  bindPage(el, 'calendar', w);
+  el.querySelectorAll('.wp-day').forEach(b => b.addEventListener('click', () => {
+    const [yy, mm, dd] = b.dataset.day.split('-').map(Number);
+    const d = new Date(yy, mm, dd);
+    calPick = calPick && sameDay(calPick, d) ? null : d;
+    paintPage('calendar');
+  }));
+}
+
+/* ---- notizie a schede ---- */
+function renderNewsPage(el, w, r){
+  const list = (r.data && r.data.list) || [];
+  let stato = '';
+  if(!w) stato = pageCta('rss', 'Aggiungi un widget Notizie con i tuoi feed RSS o Atom per riempire questa pagina.');
+  else if(!store.remote) stato = '<div class="wp-note">Le notizie arrivano dal server del container.</div>';
+  else if(r.error && !list.length) stato = `<div class="wp-note warn">Non riesco a leggere i feed: ${esc(r.error)}</div>`;
+  else if(!r.data) stato = '<div class="wload"><i></i><i></i><i></i></div>';
+  const sub = list.length ? `${list.length} articoli${r.t ? ' · aggiornato alle ' + esc(hhmm(new Date(r.t))) : ''}` : '';
+  let h = pageHead('Notizie', sub, w) + stato;
+  if(r.data && r.data.note) h += `<div class="wp-note warn">${esc(r.data.note)}</div>`;
+  if(list.length){
+    h += '<div class="wp-news">' + list.map((x, i) => {
+      const link = safeUrl(x.link), img = safeUrl(x.img);
+      const meta = [x.fonte, x.time ? new Date(x.time).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''].filter(Boolean).join(' · ');
+      return `<a class="wp-art${img ? ' has-img' : ''}${i === 0 && img ? ' hero' : ''}" ${link ? `href="${esc(link)}" target="_blank" rel="noopener noreferrer"` : ''}>
+        ${img ? `<div class="im"><img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.wp-art').classList.remove('has-img','hero');this.parentNode.remove()"></div>` : ''}
+        <div class="tx"><span class="mt">${esc(meta || x.sub || '')}</span><b>${esc(x.title)}</b>${x.text ? `<p>${esc(x.text)}</p>` : ''}</div></a>`;
+    }).join('') + '</div>';
+  }
+  el.innerHTML = h;
+  bindPage(el, 'rss', w);
+}
+
+/* ============================================================
    Avvio
    ============================================================ */
 function initWidgets(){
@@ -1040,9 +1219,14 @@ function initWidgets(){
   setInterval(() => {
     if(document.hidden) return;
     tickToday();
+    extraPages().forEach(k => pLoad(k));
     if(!state.ui.widgets) return;
     state.widgets.forEach(w => { if(WT[w.type]) wLoad(w); });
   }, 5000);
+  // un tocco che stava sfogliando le pagine non deve aprire un articolo
+  $('#pages').addEventListener('click', e => {
+    if(Date.now() < swipeClickBlock){ e.preventDefault(); e.stopPropagation(); }
+  }, true);
   // ogni 20 secondi ridisegno quelli che mostrano l'ora
   setInterval(() => {
     if(document.hidden || !state.ui.widgets) return;

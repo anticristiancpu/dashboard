@@ -541,6 +541,20 @@ function parseFeed(xml){
   const testa = xml.replace(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi, '');
   const fonte = decode(tag(testa, 'title'));
   return blocchi.map(b => {
+    // immagine: enclosure, media:content/thumbnail, itunes:image o la prima <img> del testo
+    const attr = re => { const m = b.match(re); return m ? m[1].replace(/&amp;/g, '&') : ''; };
+    const corpo = tag(b, 'content:encoded') || tag(b, 'description') || tag(b, 'summary') || tag(b, 'content');
+    const html = corpo.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"');
+    let img = attr(/<enclosure[^>]*url=["']([^"']+\.(?:jpe?g|png|webp|gif|avif)[^"']*)["']/i) ||
+              attr(/<enclosure[^>]*type=["']image[^>]*url=["']([^"']+)/i) ||
+              attr(/<enclosure[^>]*url=["']([^"']+)["'][^>]*type=["']image/i) ||
+              attr(/<media:content[^>]*url=["']([^"']+)["'][^>]*(?:medium=["']image|type=["']image)/i) ||
+              attr(/<media:thumbnail[^>]*url=["']([^"']+)/i) ||
+              attr(/<media:content[^>]*url=["']([^"']+\.(?:jpe?g|png|webp|gif|avif)[^"']*)/i) ||
+              attr(/<itunes:image[^>]*href=["']([^"']+)/i);
+    if(!img){ const m = html.match(/<img[^>]*src=["']([^"']+)/i); if(m) img = m[1].replace(/&amp;/g, '&'); }
+    if(!/^https?:\/\//i.test(img)) img = '';
+    const testo = decode(html).slice(0, 260);
     let link = decode(tag(b, 'link'));
     if(!link){
       const m = b.match(/<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)/i) || b.match(/<link[^>]*href=["']([^"']+)/i);
@@ -548,7 +562,7 @@ function parseFeed(xml){
     }
     const d = decode(tag(b, 'pubDate') || tag(b, 'published') || tag(b, 'updated') || tag(b, 'dc:date'));
     const t = Date.parse(d);
-    return { title: decode(tag(b, 'title')), link, time: isNaN(t) ? 0 : t, fonte };
+    return { title: decode(tag(b, 'title')), link, time: isNaN(t) ? 0 : t, fonte, img, text: testo };
   });
 }
 H.rss = async w => {
@@ -564,9 +578,13 @@ H.rss = async w => {
   }));
   if(!tutti.length && errori.length) throw new Error(errori[0]);
   tutti.sort((a, b) => b.time - a.time);
-  const n = Math.max(1, Math.min(30, +w.opts.limit || 8));
+  // la pagina "Notizie" chiede la versione estesa: piu' articoli, con immagine e testo
+  const n = w.opts._full ? 60 : Math.max(1, Math.min(30, +w.opts.limit || 8));
   return {
-    list: tutti.slice(0, n).map(x => ({ title: x.title, sub: [feed.length > 1 ? x.fonte : '', x.time ? quanto(x.time) : ''].filter(Boolean).join(' · '), link: x.link })),
+    list: tutti.slice(0, n).map(x => ({
+      title: x.title, sub: [feed.length > 1 ? x.fonte : '', x.time ? quanto(x.time) : ''].filter(Boolean).join(' · '), link: x.link,
+      ...(w.opts._full ? { img: x.img, text: x.text, fonte: x.fonte, time: x.time } : {})
+    })),
     note: errori.length ? 'Non raggiungibili: ' + errori.join('; ') : ''
   };
 };
@@ -688,9 +706,11 @@ function parseIcs(text, from, to, defTz){
 H.ical = async w => {
   const urls = String(sec(w, 'urls') || '').split('\n').map(s => s.trim().replace(/^webcal:/i, 'https:')).filter(Boolean).slice(0, 6);
   if(!urls.length) throw new Error('aggiungi l\'indirizzo iCal del calendario');
-  const giorni = Math.max(1, Math.min(60, +w.opts.days || 14));
+  // versione estesa (pagina Calendario): dall'inizio del mese corrente a due mesi avanti
+  const giorni = w.opts._full ? Math.max(62, +w.opts.days || 0) : Math.max(1, Math.min(60, +w.opts.days || 14));
   const oggi = new Date(); oggi.setHours(0, 0, 0, 0);
-  const from = oggi.getTime() - 864e5, to = oggi.getTime() + (giorni + 1) * 864e5;
+  const inizioMese = new Date(oggi.getFullYear(), oggi.getMonth(), 1).getTime();
+  const from = w.opts._full ? inizioMese - 7 * 864e5 : oggi.getTime() - 864e5, to = oggi.getTime() + (giorni + 1) * 864e5;
   const tz = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const tutti = [];
   await Promise.all(urls.map(async (u, i) => {
@@ -698,7 +718,7 @@ H.ical = async w => {
     parseIcs(r.text, from, to, tz).forEach(e => tutti.push({ ...e, cal: i }));
   }));
   tutti.sort((a, b) => a.start - b.start);
-  return { events: tutti.slice(0, 60) };
+  return { events: tutti.slice(0, w.opts._full ? 400 : 60) };
 };
 H.calendar = H.ical;                     // il widget Calendario usa lo stesso lettore
 
@@ -709,6 +729,7 @@ function appsOf(cfg){
   const out = [];
   const add = it => { if(it && it.type !== 'divider' && it.type !== 'folder' && it.url && /^https?:\/\//i.test(it.url)) out.push(it); };
   for(const it of (cfg && cfg.items) || []){ add(it); if(it.type === 'folder') (it.items || []).forEach(add); }
+  for(const it of (cfg && cfg.library) || []) add(it);           // app che stanno solo nella Libreria
   for(const it of (cfg && cfg.dock) || []) add(it);
   return out;
 }
@@ -790,7 +811,7 @@ function system(dataDir){
    ============================================================ */
 const cache = new Map();                 // risultati recenti per widget, per non martellare i servizi
 
-async function handle(rotta, cfg, dataDir){
+async function handle(rotta, cfg, dataDir, full){
   if(rotta === '/api/status') return status(cfg);
   if(rotta === '/api/system') return system(dataDir);
   const m = rotta.match(/^\/api\/widget\/([A-Za-z0-9_-]{1,40})$/);
@@ -799,13 +820,14 @@ async function handle(rotta, cfg, dataDir){
   if(!w) return { ok: false, error: 'widget non trovato: salva e riprova' };
   const fn = H[w.type];
   if(!fn) return { ok: false, error: 'questo widget non usa il server' };
-  const firma = JSON.stringify([w.type, w.opts, w.secret]);
-  const c = cache.get(w.id);
+  const firma = JSON.stringify([w.type, w.opts, w.secret, !!full]);
+  const ck = w.id + (full ? ':full' : '');
+  const c = cache.get(ck);
   if(c && c.firma === firma && Date.now() - c.t < 10000) return c.out;
   let out;
-  try{ out = { ok: true, data: await fn({ ...w, opts: w.opts || {}, secret: w.secret || {} }) }; }
+  try{ out = { ok: true, data: await fn({ ...w, opts: { ...(w.opts || {}), _full: !!full }, secret: w.secret || {} }) }; }
   catch(e){ out = { ok: false, error: e.message || String(e) }; }
-  cache.set(w.id, { t: Date.now(), firma, out });
+  cache.set(ck, { t: Date.now(), firma, out });
   return out;
 }
 

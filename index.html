@@ -114,6 +114,11 @@
             <span>Indirizzo (URL)</span>
             <input id="f-url" placeholder="http://192.168.1.10:8096" spellcheck="false">
           </label>
+          <label class="field">
+            <span>Categoria nella Libreria app (vuota = automatica)</span>
+            <input id="f-cat" list="f-cat-list" placeholder="Es. Media, Rete, Casa..." spellcheck="false">
+            <datalist id="f-cat-list"></datalist>
+          </label>
         </div>
       </div>
 
@@ -248,6 +253,8 @@
         <label class="check"><input type="checkbox" id="s-widgets"><span>Mostra i widget</span></label>
         <label class="check"><input type="checkbox" id="s-todaypin"><span>Colonna fissa a sinistra sugli schermi larghi</span></label>
         <label class="check"><input type="checkbox" id="s-statusdots"><span>Pallino online/offline sulle icone (serve il container)</span></label>
+        <label class="check"><input type="checkbox" id="s-pagecal"><span>Pagina Calendario (dopo le app)</span></label>
+        <label class="check"><input type="checkbox" id="s-pagerss"><span>Pagina Notizie (dopo le app)</span></label>
         <button class="btn ghost" id="s-widgetmgr">Gestisci i widget...</button>
         <div class="hint">Come in iPadOS: con lo schermo largo i widget restano in una colonna a
           sinistra; sul telefono (o con la finestra stretta) stanno in una pagina a sinistra della
@@ -374,10 +381,24 @@
   </aside>
 </div>
 
+<!-- ============ Libreria app ============ -->
+<div id="library" class="hidden" aria-label="Libreria app">
+  <div class="lib-top">
+    <div class="lib-searchbox">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 104.47 10.03l4.25 4.25 1.41-1.41-4.25-4.25A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg>
+      <input id="library-q" placeholder="Libreria app" autocomplete="off" spellcheck="false" aria-label="Cerca nella Libreria app">
+    </div>
+    <button class="lib-add" id="library-add" title="Aggiungi app alla Libreria" aria-label="Aggiungi app">+</button>
+    <button class="lib-close" id="library-close" aria-label="Chiudi">&#10005;</button>
+  </div>
+  <div class="lib-scroll" id="library-body"></div>
+</div>
+
 <div id="toast"></div>
 
 <script src="assets/icons.js"></script>
 <script src="assets/widgets.js"></script>
+<script src="assets/library.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>
