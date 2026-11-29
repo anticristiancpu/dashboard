@@ -64,6 +64,59 @@ successiva o precedente. L'**ingranaggio** in fondo alla dock, dopo un separator
 puo' spostare ne' rimuovere: le impostazioni restano sempre raggiungibili (anche dal click
 destro sulla scrivania).
 
+## Widget
+
+Disposizione come la vista *Oggi* di iPadOS: con lo schermo largo (dai 900px in su) i widget
+stanno in una **colonna fissa a sinistra**, con l'ora grande in cima, e le icone occupano il
+resto. Sul telefono, o con la finestra stretta, diventano una **pagina a sinistra della prima**:
+ci si arriva scorrendo verso destra, col puntino quadrato in basso o con la freccia ←.
+
+| Azione | Come |
+|---|---|
+| Aggiungere / togliere / riordinare | Pulsante **Modifica** in fondo alla colonna, o Impostazioni → Widget |
+| Opzioni di un widget | Click destro sulla scheda (sul telefono: tieni premuta l'intestazione) |
+| Versione estesa | "Mostra di più" nell'intestazione |
+| Aprire l'app collegata | Click sul titolo del widget |
+
+**Funzionano ovunque** (anche con `Dashboard.vbs` o aprendo il file): Calendario (il mese e la
+data), Meteo (Open-Meteo, senza chiave), Suggerimenti di app, Note, Promemoria, Link,
+Orologi del mondo, Conto alla rovescia, Foto, Criptovalute (CoinGecko), Pagina web.
+
+**Hanno bisogno del container** (il browser da solo non puo' interrogare le app):
+
+- *Stato dei servizi*, piu' il pallino verde/rosso sulle icone (Impostazioni → Widget);
+- *Risorse del server*: CPU, RAM, disco, temperatura, carico, tempo di accensione;
+- *Notizie (RSS/Atom)* e gli impegni del *Calendario* da un indirizzo iCal (Google, iCloud,
+  Outlook, Nextcloud), ricorrenze comprese;
+- integrazioni: **Jellyfin, Emby, Plex, Pi-hole (v5 e v6), AdGuard Home, Uptime Kuma,
+  Transmission, qBittorrent, Home Assistant, Proxmox VE, Portainer, Immich, Sonarr, Radarr,
+  Lidarr, Readarr, Nextcloud** e un widget **API personalizzata** per qualsiasi servizio con
+  una risposta JSON (scegli tu i campi: `Utenti = data.users`).
+
+Chiavi API e password **restano sul server**: vengono salvate in `/data/config.json` ma non
+tornano mai al browser (al loro posto arriva `__keep__`), quindi non finiscono nella memoria del
+telefono di chi apre la dashboard. Per lo stesso motivo un'esportazione della configurazione
+non le contiene. Il server contatta soltanto gli indirizzi scritti nella configurazione.
+
+Se un'app non risponde, il widget lo dice in chiaro (password errata, porta sbagliata, nome
+host che il container non risolve...). Nota: dentro Docker i nomi `.local` spesso non si
+risolvono; in quel caso usa l'indirizzo IP.
+
+## Dal telefono
+
+| Azione | Come |
+|---|---|
+| Cambiare pagina | Scorri col dito a destra/sinistra (le pagine seguono il dito) |
+| Menu di un'app | Tieni premuta l'icona |
+| Spostare un'app | Tieni premuta l'icona e, senza staccare il dito, trascinala |
+| Menu della scrivania | Tieni premuto su uno spazio vuoto |
+| Cercare | Tocca la barra: si sposta in alto, cosi' la tastiera non copre i risultati |
+
+Sul telefono la griglia passa a 4 colonne, la dock si restringe per stare nello schermo
+(e se proprio non ci sta scorre di lato), schede e impostazioni si aprono a tutto schermo.
+Rispetta notch e barra dei gesti; aggiungendola alla schermata Home ("Aggiungi a schermata
+Home" in Safari o Chrome) si apre a tutto schermo come un'app.
+
 ## Ricerca
 
 La barra sopra la dock e' un campo vero: ci si scrive dentro e i risultati compaiono subito
@@ -156,7 +209,8 @@ All'avvio la dashboard chiede al server se espone `/api`:
 Impostazioni -> Backup dice sempre in quale delle due modalita' ti trovi.
 
 L'API e' minima: `GET/POST /api/config` per la configurazione, `GET/PUT/DELETE /api/files/...`
-per le immagini, `GET /api/health` per il controllo di stato. A ogni salvataggio la versione
+per le immagini, `GET /api/health` per il controllo di stato; per i widget `GET /api/widget/<id>`,
+`GET /api/status` e `GET /api/system`. A ogni salvataggio la versione
 precedente viene conservata in `config.bak.json`. Non c'e' gestione dei conflitti: se due
 browser modificano insieme, vince l'ultimo che salva. Per una dashboard personale e'
 sufficiente; se un domani servisse, il punto in cui intervenire e' `POST /api/config`.
@@ -233,9 +287,12 @@ index.html            struttura della pagina
 assets/style.css      tema, layout, animazioni
 assets/app.js         stato, rendering, drag & drop, impostazioni
 assets/icons.js       sorgenti delle librerie di icone, sfondi predefiniti, app di esempio
+assets/widgets.js     widget: catalogo, colonna "Oggi", galleria ed editor
+assets/widgets.css    aspetto dei widget
 Dashboard.vbs         Windows: avvio senza finestre (doppio clic qui)
 dashboard-server.ps1  Windows: server locale + icona nella barra delle applicazioni
 server.js             container: file statici + configurazione condivisa
+widget-api.js         container: dati dei widget, stato delle app, risorse del server
 Dockerfile            immagine (node:22-alpine, senza dipendenze)
 docker-compose.yml    avvio con volume su /data
 ```

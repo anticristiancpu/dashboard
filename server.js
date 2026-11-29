@@ -19,6 +19,7 @@
 const http = require('http');
 const fs   = require('fs');
 const path = require('path');
+const widgets = require('./widget-api.js');   // dati dei widget, stato delle app, risorse
 
 const PORT   = Number(process.env.PORT || 8787);
 const PUBLIC = process.env.PUBLIC_DIR ||
@@ -65,8 +66,23 @@ function readBody(req, limite = MAX_BODY){
 /* le chiavi dei file arrivano dal browser: niente percorsi, solo nomi semplici */
 const chiaveValida = k => /^[A-Za-z0-9_.-]{1,90}$/.test(k) && k.indexOf('..') < 0;
 
+/* configurazione letta dal disco, riletta solo se il file cambia */
+let cfgCache = { mtime: 0, cfg: null };
+function leggiConfig(){
+  try{
+    const m = fs.statSync(CONFIG).mtimeMs;
+    if(m !== cfgCache.mtime) cfgCache = { mtime: m, cfg: JSON.parse(fs.readFileSync(CONFIG, 'utf8')) };
+    return cfgCache.cfg;
+  }catch(e){ return null; }
+}
+
 async function api(req, res, url){
   const rotta = url.pathname;
+
+  if(req.method === 'GET' && (rotta === '/api/status' || rotta === '/api/system' || rotta.startsWith('/api/widget/'))){
+    const out = await widgets.handle(rotta, leggiConfig() || {}, DATA);
+    if(out) return json(res, 200, out);
+  }
 
   if(rotta === '/api/health'){
     return json(res, 200, { ok: true, config: fs.existsSync(CONFIG) });
@@ -75,13 +91,17 @@ async function api(req, res, url){
   if(rotta === '/api/config'){
     if(req.method === 'GET'){
       if(!fs.existsSync(CONFIG)) return json(res, 204, {});
-      return send(res, 200, 'application/json; charset=utf-8', fs.readFileSync(CONFIG, 'utf8'));
+      // le chiavi dei widget non escono mai dal server
+      return json(res, 200, widgets.scrubSecrets(leggiConfig()));
     }
     if(req.method === 'POST' || req.method === 'PUT'){
       const corpo = await readBody(req);
-      try{ JSON.parse(corpo); }catch(e){ return json(res, 400, { errore: 'JSON non valido' }); }
+      let nuova;
+      try{ nuova = JSON.parse(corpo); }catch(e){ return json(res, 400, { errore: 'JSON non valido' }); }
+      // dove il browser rimanda "__keep__" rimetto la chiave gia' salvata
+      nuova = widgets.mergeSecrets(nuova, leggiConfig());
       if(fs.existsSync(CONFIG)) fs.copyFileSync(CONFIG, BACKUP);   // una copia della versione precedente
-      fs.writeFileSync(CONFIG, corpo);
+      fs.writeFileSync(CONFIG, JSON.stringify(nuova));
       return json(res, 200, { ok: true, salvato: new Date().toISOString() });
     }
     if(req.method === 'DELETE'){

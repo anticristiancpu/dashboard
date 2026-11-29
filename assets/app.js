@@ -160,10 +160,12 @@ const DEFAULTS = () => ({
     dockStyle: 'ipad', dockColor: '#ffffff', dockOpacity: 36, dockBlur: 36,
     dockRadius: 30, dockIcon: 23, dockBorder: true, dockShadow: true, dockDots: true,
     dividerStyle: 'line', dividerWidth: 11,
-    engine: 'https://duckduckgo.com/?q='
+    engine: 'https://duckduckgo.com/?q=',
+    widgets: true, todayPin: true, statusDots: true
   },
   items: [],
-  dock: []
+  dock: [],
+  widgets: []
 });
 
 let state = DEFAULTS();
@@ -172,7 +174,8 @@ let editing = false;
 
 function save(){
   // copia locale: fa da cache e da rete di sicurezza se il server sparisce
-  try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+  // con il server, le chiavi dei widget non restano nel browser
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(store.remote ? withoutSecrets(state) : state)); }
   catch(e){ if(!store.remote) toast('Impossibile salvare: memoria del browser piena'); }
   if(store.remote) pushConfig();
 }
@@ -183,6 +186,8 @@ function adopt(s){
   state.user = Object.assign({name:''}, s.user || {});
   state.wallpaper = Object.assign({preset:'aurora', image:null}, s.wallpaper || {});
   state.items = s.items || []; state.dock = s.dock || [];
+  // configurazioni di prima dei widget: parto con un set di base
+  state.widgets = Array.isArray(s.widgets) ? s.widgets : seedWidgets();
   migrate(s);
 }
 function load(){
@@ -419,6 +424,7 @@ function shade(hex, amt){
 /* ---------- Rendering ---------- */
 function applyUI(){
   const u = state.ui;
+  todayLayout();
   const root = document.documentElement.style;
   const m = gridMetrics();
   root.setProperty('--icon', m.icon + 'px');
@@ -427,9 +433,11 @@ function applyUI(){
   root.setProperty('--gap', m.gapY + 'px');
   root.setProperty('--cols', m.cols);
   root.setProperty('--rows', m.rows);
-  root.setProperty('--dock-size', u.dockSize + 'px');
-  root.setProperty('--dock-gap', u.dockGap + 'px');
-  root.setProperty('--divider-w', u.dividerWidth + 'px');
+  const dm = dockMetrics();
+  root.setProperty('--dock-size', dm.size + 'px');
+  root.setProperty('--dock-gap', dm.gap + 'px');
+  root.setProperty('--divider-w', dm.divW + 'px');
+  $('#dock').classList.toggle('scroll', dm.scroll);
   root.setProperty('--dock-bg', rgba(u.dockColor, u.dockOpacity / 100));
   root.setProperty('--dock-blur', u.dockBlur + 'px');
   root.setProperty('--dock-radius', u.dockRadius + 'px');
@@ -453,7 +461,26 @@ function applyUI(){
   $('#clock').classList.toggle('hidden', !u.clock);
   $('#search').classList.toggle('hidden', !u.searchbar && !searchForced);
   $('#dock-wrap').classList.toggle('hidden', !u.dockShow);
-  $('#desktop').style.paddingBottom = u.dockShow ? (u.dockSize + 96) + 'px' : '40px';
+  $('#desktop').style.paddingBottom = u.dockShow
+    ? `calc(${dm.size + 96}px + env(safe-area-inset-bottom))` : '40px';
+}
+/* La dock deve stare nello schermo: se le icone non ci entrano alla dimensione
+   scelta (tipico sul telefono) stringo prima le spaziature, poi le icone, fino
+   a un minimo comodo da toccare; oltre quello la dock scorre di lato. */
+function dockMetrics(){
+  const u = state.ui;
+  const icons = state.dock.filter(i => i.type !== 'divider').length + DOCK_SYSTEM.length;
+  const divs  = state.dock.filter(i => i.type === 'divider').length + (state.dock.length ? 1 : 0);
+  const avail = window.innerWidth - 16 - 22;            // margini dello schermo + padding della dock
+  const need  = (size, gap, dw) => icons * size + (icons + divs - 1) * gap + divs * dw;
+  let size = u.dockSize, gap = u.dockGap, divW = u.dividerWidth;
+  if(need(size, gap, divW) > avail){
+    gap  = Math.min(gap, 8);
+    divW = Math.min(divW, 12);
+    const fit = Math.floor((avail - (icons + divs - 1) * gap - divs * divW) / icons);
+    size = clamp(fit, 38, u.dockSize);
+  }
+  return { size, gap, divW, scroll: need(size, gap, divW) > avail };
 }
 function applyWallpaper(){
   const w = $('#wallpaper');
@@ -515,6 +542,7 @@ function tileEl(item, ctx){
   });
   el.addEventListener('click', ev => {
     if(el.dataset.moved === '1'){ el.dataset.moved = ''; return; }
+    if(Date.now() < swipeClickBlock) return;        // il dito stava sfogliando le pagine
     if(editing){ openEditor(item); return; }
     activate(item);
   });
@@ -553,8 +581,12 @@ function effIcon(){
 }
 function gridMetrics(){
   const icon = effIcon();
-  const padX = clamp(Math.round(icon * 0.30), 14, 34);   // margine orizzontale della tile
-  const gapX = clamp(Math.round(icon * 0.12),  6, 22);   // spazio tra le colonne
+  // sul telefono le tile si stringono: 4 colonne come nella home di iOS/Android
+  const narrow = window.innerWidth < 560;
+  const padX = narrow ? clamp(Math.round(icon * 0.16), 8, 14)
+                      : clamp(Math.round(icon * 0.30), 14, 34);   // margine orizzontale della tile
+  const gapX = narrow ? clamp(Math.round(icon * 0.10), 4, 8)
+                      : clamp(Math.round(icon * 0.12), 6, 22);    // spazio tra le colonne
   const gapY = clamp(Math.round(icon * 0.34), 16, 46);   // spazio tra le righe
   const cell = icon + padX + gapX;
   const rowH = icon + (state.ui.labels ? 21 : 0) + gapY;
@@ -589,7 +621,7 @@ function renderGrid(){
     const box = document.createElement('div');
     box.className = 'empty-desktop';
     box.innerHTML = '<strong>Nessuna app</strong>' +
-      '<span>Fai clic destro sulla scrivania per aggiungere la prima app, ' +
+      '<span>Fai clic destro (o tieni premuto) sulla scrivania per aggiungere la prima app, ' +
       'o usa l\'ingranaggio nella dock per le impostazioni.</span>' +
       '<button type="button">Aggiungi app</button>';
     box.querySelector('button').addEventListener('click', () => openEditor(null));
@@ -603,7 +635,13 @@ function renderGrid(){
 function renderDots(){
   const n = $('#pages').children.length;
   const d = $('#dots'); d.innerHTML = '';
-  if(n < 2) return;
+  // sul telefono i widget stanno in una "pagina" a sinistra della prima
+  if(todayOverlay()){
+    const t = document.createElement('button');
+    t.className = 'dot today-dot'; t.setAttribute('aria-label', 'Widget');
+    t.addEventListener('click', () => openToday());
+    d.appendChild(t);
+  }else if(n < 2) return;
   for(let i = 0; i < n; i++){
     const b = document.createElement('button');
     b.className = 'dot' + (i === page ? ' on' : '');
@@ -614,13 +652,14 @@ function renderDots(){
 function goPage(i, animate = true){
   const wrap = $('#pages');
   const n = wrap.children.length;
+  if(i < 0 && todayOverlay()){ goPage(0, animate); openToday(); return; }
   page = clamp(i, 0, n - 1);
   Array.from(wrap.children).forEach(pg => {
     pg.style.transition = animate ? '' : 'none';
     pg.style.transform = `translateX(${-100 * page}%)`;
     if(!animate) requestAnimationFrame(()=> pg.style.transition = '');
   });
-  $('#page-prev').disabled = page === 0;
+  $('#page-prev').disabled = page === 0 && !todayOverlay();
   $('#page-next').disabled = page >= n - 1;
   $$('#dots .dot').forEach((d, k) => d.classList.toggle('on', k === page));
 }
@@ -701,6 +740,7 @@ function renderDock(){
 function render(){
   applyUI();
   if(!$('#settings').classList.contains('hidden')) syncLabels(); applyWallpaper(); renderGreeting(); renderClock(); renderGrid(); renderDock();
+  renderToday(); applyStatusDots();
   if(folderOpenId){
     const f = state.items.find(i => i.id === folderOpenId);
     if(f) renderFolder(f); else closeFolder();
@@ -712,28 +752,129 @@ function render(){
    ============================================================ */
 let drag = null;
 
+/* Col mouse il trascinamento parte appena ci si muove.
+   Col dito no: muovere subito significa sfogliare le pagine. Si trascina
+   dopo aver tenuto premuto (si apre il menu rapido, come su iOS, e appena
+   il dito si sposta il menu si chiude e l'icona lo segue), oppure subito
+   quando si e' gia' in modalita' modifica. */
+const buzz = () => { try{ navigator.vibrate && navigator.vibrate(12); }catch(e){} };
+
 function attachDrag(el, item, ctx){
   el.addEventListener('pointerdown', ev => {
     if(ev.button !== 0) return;
+    const touch = ev.pointerType !== 'mouse';
     const startX = ev.clientX, startY = ev.clientY;
-    let started = false, holdTimer = null;
+    let started = false, holdTimer = null, armed = !touch || editing;
 
     const onMove = e => {
       const dx = e.clientX - startX, dy = e.clientY - startY;
-      if(!started && Math.hypot(dx, dy) > 7){ started = true; clearTimeout(holdTimer); beginDrag(el, item, ctx, e); }
+      if(!started && Math.hypot(dx, dy) > 7){
+        clearTimeout(holdTimer);
+        if(!armed){ stop(); return; }              // lascio fare allo sfoglio delle pagine
+        started = true;
+        if(touch){ closeCtx(); setEditing(true); }
+        beginDrag(el, item, ctx, e);
+      }
       if(started) moveDrag(e);
     };
-    const onUp = e => {
+    const stop = () => {
       clearTimeout(holdTimer);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    const onUp = e => {
+      stop();
       if(started){ el.dataset.moved = '1'; endDrag(e); setTimeout(()=> el.dataset.moved = '', 0); }
     };
-    holdTimer = setTimeout(() => { if(!started) setEditing(true); }, 600);
+    holdTimer = setTimeout(() => {
+      if(started) return;
+      if(!touch){ setEditing(true); return; }
+      armed = true; buzz();
+      el.dataset.moved = '1';                      // il dito che si alza non deve aprire l'app
+      setTimeout(()=> el.dataset.moved = '', 700);
+      if(!editing) openCtx({ clientX:startX, clientY:startY + 16 }, item, ctx);
+    }, touch ? 450 : 600);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   });
 }
+
+/* ------------------------------------------------------------
+   Sfoglio delle pagine col dito: le pagine seguono il dito e al
+   rilascio scattano sulla successiva se lo spostamento (o la
+   velocita') e' sufficiente. Tenendo premuto su uno spazio vuoto
+   si apre il menu della scrivania, che col mouse e' il tasto destro.
+   ------------------------------------------------------------ */
+let swipeClickBlock = 0;
+let lastTouch = 0;
+(function(){
+  let sw = null;
+  const pagesEl = () => $('#pages');
+  const setOffset = px => Array.from(pagesEl().children).forEach(pg => {
+    pg.style.transition = 'none';
+    pg.style.transform = `translateX(calc(${-100 * page}% + ${px}px))`;
+  });
+  const end = () => { if(sw) clearTimeout(sw.hold); sw = null; };
+
+  $('#desktop').addEventListener('pointerdown', e => {
+    if(e.pointerType === 'mouse' || e.button !== 0) return;
+    if(e.target.closest('#search, button, input')) return;
+    sw = { id:e.pointerId, x:e.clientX, y:e.clientY, t:Date.now(), active:false };
+    if(!e.target.closest('.tile')){
+      sw.hold = setTimeout(() => {
+        if(!sw || sw.active) return;
+        buzz(); openCtx({ clientX:sw.x, clientY:sw.y }, null, 'desktop'); end();
+      }, 500);
+    }
+  });
+  window.addEventListener('pointermove', e => {
+    if(!sw || e.pointerId !== sw.id) return;
+    if(drag){ if(sw.active) goPage(page); end(); return; }
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if(!sw.active){
+      if(Math.hypot(dx, dy) > 10) clearTimeout(sw.hold);
+      if(Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) sw.active = true;
+      else return;
+    }
+    const n = pagesEl().children.length;
+    if(page === 0 && dx > 0 && todayOverlay()){ sw.today = true; todayFollow(dx); return; }
+    if(sw.today){ sw.today = false; todayFollow(null); }
+    const edge = (page === 0 && dx > 0) || (page >= n - 1 && dx < 0);
+    setOffset(edge ? dx / 3 : dx);                 // ai bordi fa resistenza
+  });
+  const release = e => {
+    if(!sw || e.pointerId !== sw.id) return;
+    if(sw.active){
+      const dx = e.clientX - sw.x;
+      const v  = dx / Math.max(1, Date.now() - sw.t);   // px/ms
+      const w  = pagesEl().clientWidth || window.innerWidth;
+      if(sw.today){
+        swipeClickBlock = Date.now() + 350;
+        (dx > w * 0.25 || v > 0.45) ? openToday() : todayFollow(null);
+        end(); return;
+      }
+      let to = page;
+      if(dx < -w * 0.18 || v < -0.45) to = page + 1;
+      else if(dx > w * 0.18 || v > 0.45) to = page - 1;
+      swipeClickBlock = Date.now() + 350;
+      goPage(to);
+    }
+    end();
+  };
+  window.addEventListener('pointerup', release);
+  window.addEventListener('pointercancel', release);
+
+  // Su Android tenere premuto genera anche il "contextmenu" del browser:
+  // lo gestisco gia' io sopra, quindi quello nativo va ignorato.
+  window.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse') lastTouch = Date.now(); }, true);
+  window.addEventListener('contextmenu', e => {
+    if(Date.now() - lastTouch < 1500 && !e.target.closest('input, textarea')){
+      e.preventDefault(); e.stopImmediatePropagation();
+    }
+  }, true);
+})();
 
 function beginDrag(el, item, ctx, ev){
   const r = el.getBoundingClientRect();
@@ -1034,6 +1175,11 @@ function openCtx(ev, item, ctx){
     rows.push(['Impostazioni...', () => openSettings()]);
   }
 
+  showMenu(ev, rows);
+}
+/* Disegna un menu (righe come sopra) nella posizione del clic */
+function showMenu(ev, rows){
+  const m = $('#ctx');
   m.innerHTML = '';
   rows.forEach(r => {
     if(r[0] === 'sep'){ const s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); return; }
@@ -1058,7 +1204,7 @@ $('#dock').addEventListener('contextmenu', e => {
   openCtx(e, null, 'dock');
 });
 document.addEventListener('contextmenu', e => {
-  if(e.target.closest('.tile, .dock-item, .dock-divider, #dock, .modal-box, .drawer-panel, .palette-box, #ctx')) return;
+  if(e.target.closest('.tile, .dock-item, .dock-divider, #dock, .modal-box, .drawer-panel, .palette-box, #ctx, #today')) return;
   e.preventDefault();
   openCtx(e, null, 'desktop');
 });
@@ -1553,6 +1699,8 @@ function openSettings(){
   const bind = (id, val) => { $(id).checked = !!val; };
   bind('#s-greeting', u.greeting); bind('#s-logo', u.logo); bind('#s-clock', u.clock);
   bind('#s-labels', u.labels); bind('#s-searchbar', u.searchbar);
+  bind('#s-widgets', u.widgets); bind('#s-todaypin', u.todayPin); bind('#s-statusdots', u.statusDots);
+  $('#s-statusdots').disabled = !store.remote;
   bind('#s-dockshow', u.dockShow); bind('#s-docklabels', u.dockLabels); bind('#s-dockmagnify', u.dockMagnify);
   bind('#s-dockborder', u.dockBorder); bind('#s-dockshadow', u.dockShadow); bind('#s-dockdots', u.dockDots);
   $('#s-divstyle').value = u.dividerStyle;
@@ -1619,6 +1767,8 @@ function onUi(id, key, transform = v => v, live = true){
 }
 onUi('#s-greeting','greeting'); onUi('#s-logo','logo'); onUi('#s-clock','clock');
 onUi('#s-labels','labels'); onUi('#s-searchbar','searchbar');
+onUi('#s-widgets','widgets'); onUi('#s-todaypin','todayPin'); onUi('#s-statusdots','statusDots');
+$('#s-widgetmgr').addEventListener('click', () => { closeSettings(); openWidgetManager(); });
 onUi('#s-dockshow','dockShow'); onUi('#s-docklabels','dockLabels'); onUi('#s-dockmagnify','dockMagnify');
 onUi('#s-blur','blur', Number, false); onUi('#s-dim','dim', Number, false);
 onUi('#s-size','iconSize', Number); onUi('#s-docksize','dockSize', Number);
@@ -1952,7 +2102,7 @@ document.addEventListener('pointerdown', e => {
    ============================================================ */
 const dockEl = $('#dock');
 dockEl.addEventListener('pointermove', e => {
-  if(!state.ui.dockMagnify || drag) return;
+  if(!state.ui.dockMagnify || drag || e.pointerType !== 'mouse') return;
   const items = $$('.dock-item', dockEl);
   items.forEach(it => {
     const r = it.getBoundingClientRect();
@@ -1974,12 +2124,15 @@ window.addEventListener('keydown', e => {
   if(e.key === 'Escape'){
     if(!$('#modal').classList.contains('hidden'))  return closeModal();
     if(!$('#settings').classList.contains('hidden')) return closeSettings();
+    if(closeWidgetDialogs()) return;
     if(folderOpenId) return closeFolder();
+    if(todayIsOpen()) return closeToday();
     if(editing) return setEditing(false);
     closeCtx();
     return;
   }
   if(typing) return;
+  if(e.key === 'ArrowRight' && todayIsOpen()) return closeToday();
   if(e.key === 'ArrowRight') goPage(page + 1);
   if(e.key === 'ArrowLeft')  goPage(page - 1);
   if(e.key === '/' ){ e.preventDefault(); focusSearch(); }
@@ -2015,13 +2168,14 @@ async function boot(){
   }
   // carico le immagini salvate
   try{ Object.assign(blobCache, await store.all()); }catch(e){}
+  initWidgets();
   render();
   setInterval(() => { renderClock(); renderGreeting(); }, 30000);
   loadIconIndex();
   let rsz;
   window.addEventListener('resize', () => {
     clearTimeout(rsz);
-    rsz = setTimeout(() => { applyUI(); renderGrid(); }, 150);
+    rsz = setTimeout(() => { applyUI(); renderToday(); renderGrid(); }, 150);
     goPage(page, false);
   });
 }

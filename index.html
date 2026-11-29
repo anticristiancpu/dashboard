@@ -7,17 +7,41 @@
      (qBittorrent per primo) rifiutano le richieste che arrivano da un'altra origine,
      e in piu' l'indirizzo interno della dashboard non finisce nei log dei siti esterni. -->
 <meta name="referrer" content="no-referrer">
+<!-- Aggiunta alla schermata Home di iPhone/Android: si apre a tutto schermo,
+     senza la barra del browser, con la barra di stato sopra lo sfondo. -->
+<meta name="theme-color" content="#0b0d12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dashboard">
+<meta name="format-detection" content="telephone=no">
 <title>Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/widgets.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#127968;</text></svg>">
 </head>
 <body>
 
 <div id="wallpaper"></div>
 <div id="wall-tint"></div>
+
+<!-- Colonna dei widget, come la vista Oggi di iPadOS: fissa a sinistra sugli
+     schermi larghi, una "pagina" a sinistra della prima sul telefono -->
+<aside id="today" class="hidden" aria-label="Widget">
+  <div class="today-scroll">
+    <div class="today-top">
+      <div class="today-clock"><div class="today-time" id="today-time"></div><div class="today-date" id="today-date"></div></div>
+      <button class="today-close" id="today-close" aria-label="Torna alle app">&#8250;</button>
+    </div>
+    <div id="widget-list"></div>
+    <div class="today-foot">
+      <button class="today-btn" id="today-edit">Modifica</button>
+    </div>
+  </div>
+</aside>
 
 <main id="desktop">
   <header id="hero">
@@ -52,7 +76,8 @@
 </footer>
 
 <div id="edit-bar" class="hidden">
-  <span>Modalit&agrave; modifica &mdash; trascina per riordinare, trascina un'app su un'altra per creare una cartella</span>
+  <span class="long">Modalit&agrave; modifica &mdash; trascina per riordinare, trascina un'app su un'altra per creare una cartella</span>
+  <span class="short">Trascina per riordinare</span>
   <button class="pill" id="edit-done">Fine</button>
 </div>
 
@@ -218,6 +243,17 @@
       </section>
 
       <section class="group">
+        <h3>Widget</h3>
+        <label class="check"><input type="checkbox" id="s-widgets"><span>Mostra i widget</span></label>
+        <label class="check"><input type="checkbox" id="s-todaypin"><span>Colonna fissa a sinistra sugli schermi larghi</span></label>
+        <label class="check"><input type="checkbox" id="s-statusdots"><span>Pallino online/offline sulle icone (serve il container)</span></label>
+        <button class="btn ghost" id="s-widgetmgr">Gestisci i widget...</button>
+        <div class="hint">Come in iPadOS: con lo schermo largo i widget restano in una colonna a
+          sinistra; sul telefono (o con la finestra stretta) stanno in una pagina a sinistra della
+          prima, che si apre scorrendo verso destra.</div>
+      </section>
+
+      <section class="group">
         <h3>Sfondo</h3>
         <div class="wall-presets" id="wall-presets"></div>
         <div class="wall-actions">
@@ -340,6 +376,7 @@
 <div id="toast"></div>
 
 <script src="assets/icons.js"></script>
+<script src="assets/widgets.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

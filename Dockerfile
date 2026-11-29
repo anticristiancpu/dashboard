@@ -5,7 +5,7 @@ WORKDIR /app
 
 # il server e i file da servire stanno in cartelle separate,
 # cosi' dal browser si raggiunge solo cio' che deve essere pubblico
-COPY server.js ./
+COPY server.js widget-api.js ./
 COPY index.html ./public/
 COPY assets ./public/assets/
 
